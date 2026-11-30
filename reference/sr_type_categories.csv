@@ -1,0 +1,414 @@
+sr_type,category,department,type_group,note
+BRC–Delivery Fees Overcharge,admin,Finance,,billing / fines / tax / administration
+DPW-MD Stormwater Participation Event,admin,Water Wastewater,Stormwater participation event,event
+ECC-Boilerplate SR,admin,ECC,Legacy / test,test / legacy placeholder
+ECC-Charm City Cleanup Volunteer Sign-Up,admin,ECC,,volunteer sign-up
+ECC-Community Pitch-In,admin,ECC,,volunteer event
+ECC-MPIA Request,admin,Fire Department,,public records (MPIA) request
+EOC-COVID 19 Donations,admin,Fire Department,,
+FCCS-Civil Citation Refund,admin,Finance,,billing / fines / tax / administration
+FCCS-Correspondence Redirect,admin,Finance,,billing / fines / tax / administration
+FCCS-Metered Water,admin,Finance,,billing / fines / tax / administration
+FCCS-ORCC Reversals,admin,Finance,,billing / fines / tax / administration
+FCCS-Other,admin,Finance,,billing / fines / tax / administration
+FCCS-Paid Wrong Account/Misapplied Payment,admin,Finance,,billing / fines / tax / administration
+FCCS-Parking Fines Refunds,admin,Finance,,billing / fines / tax / administration
+FCCS-Payment Not Posted,admin,Finance,,billing / fines / tax / administration
+FCCS-Personal Property Tax,admin,Finance,,billing / fines / tax / administration
+FCCS-Property Tax Credits,admin,Finance,,billing / fines / tax / administration
+FCCS-Refund Check Issues,admin,Finance,,billing / fines / tax / administration
+FCCS-Refunds,admin,Finance,,billing / fines / tax / administration
+FCCS-Special Credits,admin,Finance,,billing / fines / tax / administration
+FCCS-Tax Sale Voids,admin,Finance,,billing / fines / tax / administration
+FCCS-Transfer Request from Another Account,admin,Finance,,billing / fines / tax / administration
+FCDA-Metered water,admin,Finance,,billing / fines / tax / administration
+FCDA-Other,admin,Finance,,billing / fines / tax / administration
+FCDA-Suits,admin,Finance,,billing / fines / tax / administration
+FCDA-Tax Sale,admin,Finance,,billing / fines / tax / administration
+FCDA-Water Payment Tracking Request,admin,Finance,Water payment tracking,billing / fines / tax / administration
+FCDA-Water Payment Tracking Request (DNU),admin,Finance,Water payment tracking,billing / fines / tax / administration
+FCPF-Booting/Immobilization,admin,Finance,,billing / fines / tax / administration
+FCPF-Certified Mail,admin,Finance,,billing / fines / tax / administration
+FCPF-Collection Agency,admin,Finance,,billing / fines / tax / administration
+FCPF-Court Petitions,admin,Finance,,billing / fines / tax / administration
+FCPF-Investigation Request,admin,Finance,,billing / fines / tax / administration
+FCPF-Makes Differ,admin,Finance,,billing / fines / tax / administration
+FCPF-Ombudsman Review,admin,Finance,,billing / fines / tax / administration
+FCPF-Other,admin,Finance,,billing / fines / tax / administration
+FCPF-Payments,admin,Finance,,billing / fines / tax / administration
+FCPF-Stolen Vehicle/Tags,admin,Finance,,billing / fines / tax / administration
+FCPF-Transfer of Liability,admin,Finance,,billing / fines / tax / administration
+FCPF-Trial Request-Commercial Truck,admin,Finance,,billing / fines / tax / administration
+FCPF-Trial Request-Parking,admin,Finance,,billing / fines / tax / administration
+FCPF-Trial Request-Red Light,admin,Finance,,billing / fines / tax / administration
+FCPF-Trial Request-Speed Citation,admin,Finance,,billing / fines / tax / administration
+FCPF-Trial Request-Work Zone,admin,Finance,,billing / fines / tax / administration
+FCPF-VR119-Mail,admin,Finance,,billing / fines / tax / administration
+FCPF-Vehicle Owner Death/Funeral Procession,admin,Finance,,billing / fines / tax / administration
+FIN-City Motor Vehicle Accident,admin,Finance,,city vehicle accident claims
+FINBAPS-Other,admin,Finance,,billing / fines / tax / administration
+FINBAPS-Paid Wrong Account/Misapplied Payment,admin,Finance,,billing / fines / tax / administration
+FINBAPS-Payment Not Posted,admin,Finance,,billing / fines / tax / administration
+FINBAPS-Property Tax Credits,admin,Finance,,billing / fines / tax / administration
+FINBAPS-Refunds,admin,Finance,,billing / fines / tax / administration
+FINBAPS-Transfer Request from Another Account,admin,Finance,,billing / fines / tax / administration
+FINBAPS-Water Grant Tracking Request,admin,Finance,,billing / fines / tax / administration
+HCD-Rental License/Registration,admin,Housing,Rental license,
+HCD-Rental Licensing Referral,admin,Housing,Rental license,
+Legacy,admin,Water Wastewater,Legacy / test,test / legacy placeholder
+Legacy Service Request,admin,ECC,Legacy / test,test / legacy placeholder
+MOIT-Address Validation Issue,admin,Multiple,,address data fix
+OEM-Snow Corps Volunteer Request,admin,Unassigned,,volunteer sign-up
+SW-Anti-Litter Campaign 2024,admin,Solid Waste,,campaign
+SW-Community Pitch-In,admin,Solid Waste,,volunteer event
+SW-Volunteer Clean-Up Event,admin,Solid Waste,,volunteer event
+TEST-St Light Out,admin,ECC,Legacy / test,test / legacy placeholder
+TR-Right-Of-Way Permit,admin,Transportation,,permit
+TR-Youth Snow Program Student Application Request,admin,Transportation,,program application
+TRA- Red Light/Speed/Truck Camera,admin,Transportation,Red light / speed / truck camera,camera citation questions
+TRA-Ombudsman Review,admin,Transportation,,citation review
+TRA-Red Light/Speed/Truck Camera,admin,Transportation,Red light / speed / truck camera,camera citation questions
+TRD-Claims Administration Request,admin,Transportation,,billing / fines / tax / administration
+TRD-Council Administration Request,admin,Transportation,,billing / fines / tax / administration
+TRD-General Administration Request,admin,Transportation,,billing / fines / tax / administration
+TRD-Mayor Administration Request,admin,Transportation,,billing / fines / tax / administration
+WW-HCD Acquisition/ Remove Meter,admin,Multiple,,
+WW-MD Stormwater Participation Event,admin,Public Works,Stormwater participation event,event
+test,admin,Liquor Board,Legacy / test,test / legacy placeholder
+BGE-Conduit Observation,city_initiated,Transportation,,observation log
+HCD-Vacant Building Squatter Encounter (Internal BCFD USE Only),city_initiated,Housing,,internal Fire Dept use
+HLTH-Animal Inspection/Follow-up,city_initiated,Health,,inspector follow-up
+HLTH-Animal Police/Fire/Sheriff/City Work Crew Standby,city_initiated,Health,,requested by city agencies
+SW-Dirty Alley Proactive,city_initiated,Solid Waste,,crew-logged proactive work
+SW-Dirty Street Proactive,city_initiated,Solid Waste,,crew-logged proactive work
+SW-Encampment Cleaning (MOHS-DPW USE ONLY),city_initiated,Solid Waste,,internal MOHS/DPW use
+SW-Graffiti Removal Proactive,city_initiated,Solid Waste,,crew-logged proactive work
+SW-Rat Rubout Alley Concern (SW creation only),city_initiated,Solid Waste,Rat rubout alley concern,created by Solid Waste only
+SW-Rat Rubout Follow-up,city_initiated,Solid Waste,,follow-up visit
+SW-Rat Rubout Proactive,city_initiated,Solid Waste,,crew-logged proactive work
+SW-SIU Clean Up,city_initiated,Solid Waste,SIU clean up,Special Investigations Unit cleanup work order
+SW-SIU Clean Up (HCD USE ONLY),city_initiated,Solid Waste,SIU clean up,internal HCD use
+SW-Sharps Tracking,city_initiated,Solid Waste,,tracking
+TEC-Street Repair (Misc) - (Internal DOT USE ONLY),city_initiated,Transportation,,internal DOT use
+TRC-Conduit Observation,city_initiated,Transportation,,observation log
+TRM-Pickup Pothole,city_initiated,Transportation,,crew log of potholes fixed; 100% closed < 4 h
+TRM-Street Cut Notification,city_initiated,Transportation,,notification
+TRS-48 Hour Parking/Abandoned Vehicle (DOT USE ONLY),city_initiated,Transportation,48 Hour Parking / Abandoned Vehicle,internal DOT use
+"""HLTH-Animal Failure to Restrain Animal, Known Owner/Known Address""",complaint,Health,Animal failure to restrain,
+BCLB-Liquor License Complaint,complaint,Liquor Board,,
+BGE-C-Order Damage,complaint,BGE,,
+BGE-C-Order Non-Damage,complaint,BGE,,
+BGE-Cable Replacement,complaint,BGE,,
+BGE-Construction/New Development,complaint,BGE,,
+BGE-Contact Voltage,complaint,BGE,,
+BGE-Duct Obstruction,complaint,BGE,,
+BGE-Duplex,complaint,BGE,,
+BGE-Fixture-Arm,complaint,BGE,,
+BGE-Manhole Work,complaint,BGE,,
+BGE-No Feed,complaint,BGE,,
+BGE-Red Tag,complaint,BGE,,
+BGE-StLight(s) Out,complaint,BGE,,
+BGE-StLight(s) Out Rear,complaint,BGE,,
+BGE-StLighting Cable Faults,complaint,BGE,,
+BPD-Light Towers,complaint,Police Department,,
+BPD-Miscellaneous Request,complaint,Police Department,,
+ECC-Citizen Complaint or Concern,complaint,Multiple,,complaint about a city service/employee; no location type
+ECC-Grass Mowing,complaint,Housing,,
+FIR-Fire Code Violation,complaint,Fire Department,,
+FOR-Broken Branch in Tree,complaint,Recreation & Parks,,
+FOR-Down Tree,complaint,Recreation & Parks,,
+FOR-Fallen Limb,complaint,Recreation & Parks,,
+FOR-Stump Removal,complaint,Recreation & Parks,,
+FOR-Tree Inspection,complaint,Recreation & Parks,Tree inspection / maintenance,
+FOR-Tree Maintenance,complaint,Recreation & Parks,Tree inspection / maintenance,
+HCD-Abandoned Vehicle,complaint,Housing,,
+HCD-Animals,complaint,Housing,,
+HCD-Bed Bugs,complaint,Housing,,
+HCD-CCE Building Inspections,complaint,Housing,,
+HCD-CCE Building Permit Complaint,complaint,Housing,,
+HCD-CCE Demolition,complaint,Housing,,
+HCD-Emergency Sewer Investigation,complaint,Housing,,
+HCD-Fire Protection,complaint,Housing,,
+HCD-Graffiti,complaint,Housing,,
+HCD-Illegal Campaign Signs on Private Property,complaint,Housing,,
+HCD-Illegal Dumping,complaint,Housing,,
+HCD-Illegal Flyers,complaint,Housing,,
+HCD-Illegal Signs on Public Property,complaint,Housing,,
+HCD-Insects,complaint,Housing,,
+HCD-Maintenance Structure,complaint,Housing,,
+HCD-Overcrowding,complaint,Housing,,
+HCD-Rodents,complaint,Housing,,
+HCD-Sanitation Property,complaint,Housing,,
+HCD-Snow and Ice on Sidewalks,complaint,Housing,,
+HCD-Systems,complaint,Housing,,
+HCD-Trees and Shrubs,complaint,Housing,,
+HCD-Unauthorized Vending,complaint,Housing,,
+HCD-Vacant Building,complaint,Housing,,
+HCD-Zoning Investigation,complaint,Housing,,
+HLTH-Animal Aggressive Animal,complaint,Health,,
+HLTH-Animal Attack Against Animal,complaint,Health,,
+HLTH-Animal Attack Against Human,complaint,Health,,
+HLTH-Animal Barking Dog,complaint,Health,,
+HLTH-Animal Bite Pickup,complaint,Health,,
+HLTH-Animal Dead Animal Pickup-Wildlife or Stray,complaint,Health,,
+"HLTH-Animal Failure to Restrain Animal, Known Owner/Known Address",complaint,Health,Animal failure to restrain,
+HLTH-Animal In Danger/Injured/Abused/Neglected,complaint,Health,,
+HLTH-Animal Search and Seizure,complaint,Health,,
+HLTH-Animal Stray Held,complaint,Health,,
+HLTH-Animal Trapped In Vacant Building,complaint,Health,,
+HLTH-Animal Unsanitary Conditions,complaint,Health,,
+HLTH-Animal Wildlife Complaint,complaint,Health,,
+HLTH-EV Covid 19 Mask Violation,complaint,Health,,
+HLTH-EV Dust,complaint,Health,,
+HLTH-EV Gas powered debris removal equipment (gas-powered leaf blowers),complaint,Health,,
+HLTH-EV Institutional Facility,complaint,Health,,
+HLTH-EV Mosquito Surveillance,complaint,Health,,
+HLTH-EV Noise,complaint,Health,,
+HLTH-EV Odor,complaint,Health,,
+HLTH-EV Pesticide,complaint,Health,,
+HLTH-EV Plastic Bag Ban Violation,complaint,Health,,
+HLTH-EV Public Swimming Pool/Spa Complaint,complaint,Health,,
+HLTH-EV Report of Retail Sale of Illegal Synthetic Drugs,complaint,Health,,
+HLTH-EV Smoking Ban Violation,complaint,Health,,
+HLTH-EV Stagnant Water,complaint,Health,,
+HLTH-EV Tattoo Facility,complaint,Health,,
+HLTH-EV Waste Hauler,complaint,Health,,
+HLTH-Food Borne Illness Alleged,complaint,Health,,
+HLTH-Food Facility Complaint,complaint,Health,,
+HLTH-Tobacco Enforcement Request,complaint,Health,,
+MOHS-Homeless Outreach,complaint,Mayor's Office,,report of an unsheltered individual or encampment needing non-emergency street outreach
+OEM-Covid-19  Workplace Safety,complaint,Unassigned,Covid-19 workplace safety,
+OEM-Covid-19 Workplace Safety,complaint,Unassigned,Covid-19 workplace safety,
+PABC-EZ Parking Meter Complaints,complaint,Parking Authority,Parking meter complaint,
+PABC-Parking Investigations,complaint,Parking Authority,,
+PABC-Parking Regulation Review,complaint,Parking Authority,,
+PABC-Pay by License Plate Meter Complaints,complaint,Parking Authority,Parking meter complaint,
+PABC-Single Space Meter Complaints,complaint,Parking Authority,Parking meter complaint,
+RP-Ball Field,complaint,Recreation & Parks,,
+RP-Building Maintenance,complaint,Recreation & Parks,,
+RP-Custodial Services,complaint,Recreation & Parks,,
+RP-Graffiti Removal,complaint,Recreation & Parks,Graffiti removal - Rec and Parks,
+RP-Grass Cutting,complaint,Recreation & Parks,,
+RP-Park Maintenance,complaint,Recreation & Parks,,
+RP-Playgrounds,complaint,Recreation & Parks,,
+RP-Street Lighting Repairs,complaint,Recreation & Parks,,
+SW-BCPSS Graffiti Removal,complaint,Solid Waste,,
+SW-Boarding,complaint,Solid Waste,,
+SW-Cleaning,complaint,Solid Waste,,
+SW-Dirty Alley,complaint,Solid Waste,,
+SW-Dirty Street,complaint,Solid Waste,,
+SW-Fire Debris Removal,complaint,Solid Waste,,
+SW-Graffiti Removal,complaint,Solid Waste,,
+SW-Graffiti Removal - Rec and Parks,complaint,Solid Waste,Graffiti removal - Rec and Parks,
+SW-Graffiti Removal-Rec and Parks,complaint,Solid Waste,Graffiti removal - Rec and Parks,
+SW-HGW,complaint,Solid Waste,,Solid Waste - High Grass and Weeds
+SW-Inappropriate use of Recycling Bins,complaint,Solid Waste,,
+SW-Leaf Removal,complaint,Solid Waste,,
+SW-Mechanical Alley Sweeping,complaint,Solid Waste,,
+SW-Mechanical Street Sweeping,complaint,Solid Waste,,
+SW-Mixed Refuse,complaint,Solid Waste,,
+SW-Park Cans,complaint,Solid Waste,,
+SW-Park Cleaning,complaint,Solid Waste,,
+SW-Public (Corner) Trash Can Issue,complaint,Solid Waste,,
+SW-Rat Rubout,complaint,Solid Waste,,
+SW-Rat Rubout Alley Concern,complaint,Solid Waste,Rat rubout alley concern,
+SW-Recycling,complaint,Solid Waste,,
+SW-Summer Lunch Program - Missed Pickup,complaint,Solid Waste,,
+SW-Trash Can/Recycling Container Complaint,complaint,Solid Waste,,
+SW-Water Way Cleaning,complaint,Solid Waste,,
+TEC-Alley Contract/Reconstruction,complaint,Transportation,,
+TEC-Alley Reconstruction Complaint,complaint,Transportation,,
+TEC-Footways Complaint,complaint,Transportation,,
+TEC-Footways Contract/Reconstruction,complaint,Transportation,,
+TEC-Street Repair (Misc),complaint,Transportation,,
+TEC-WO Street Markings,complaint,Transportation,Street and crosswalk markings,
+TR-Steel Plate Complaint,complaint,Transportation,Steel plate complaint,
+TR-Street Cut Issues,complaint,Transportation,Street cut issues,
+TR-Street and Mobile Vendor Licensing Complaints,complaint,Transportation,,
+TR-Youth Snow Program Complaint,complaint,Transportation,,
+TRC-Conduit Investigation,complaint,Transportation,,
+TRC-Conduit Repair,complaint,Transportation,,
+TRC-Conduit Restoration,complaint,Transportation,,
+TRM-(ADA) Sidewalk Ramp Concern (Repair),complaint,Transportation,Sidewalk ramp repair,
+TRM-(Handicap) Sidewalk Ramp Concern (Repair),complaint,Transportation,Sidewalk ramp repair,
+TRM-Alleys,complaint,Transportation,,
+TRM-Bench Concern,complaint,Transportation,,
+TRM-Bridge Concern,complaint,Transportation,,
+TRM-Curb Repair,complaint,Transportation,,
+TRM-Debris Hanging From Wires or Poles,complaint,Transportation,,
+TRM-Debris In Roadway,complaint,Transportation,,
+TRM-Fence Concern (Repair),complaint,Transportation,,
+TRM-Flex posts,complaint,Transportation,Flex posts,
+TRM-Footways Repair,complaint,Transportation,,
+TRM-Graffiti Referral,complaint,Transportation,,
+TRM-Grass Mowing,complaint,Transportation,,
+TRM-Guardrail Concern (Repair),complaint,Transportation,,
+TRM-Illegal Sign Removal,complaint,Transportation,,
+TRM-LIME Scooter & E-Bike Complaint,complaint,Transportation,,
+TRM-Potholes,complaint,Transportation,,
+TRM-SPIN Scooter & E-Bike Complaint,complaint,Transportation,,
+TRM-STLight Pole Missing,complaint,Transportation,Street light pole missing,
+TRM-Saltbox Concern,complaint,Transportation,,
+TRM-Sign Damaged,complaint,Transportation,Sign damaged,
+TRM-Sign Damaged/Sign Structure,complaint,Transportation,Sign damaged,
+TRM-Snow/Icy Conditions,complaint,Transportation,,
+TRM-StLight Damaged/Knocked Down/Rusted,complaint,Transportation,,
+TRM-StLight Pole Access Cover/Plate Missing,complaint,Transportation,,
+TRM-StLight Pole Missing,complaint,Transportation,Street light pole missing,
+TRM-StLight Pole Pickup,complaint,Transportation,,
+TRM-StLighting Inadequate/Too Bright,complaint,Transportation,,
+TRM-Steel Plate Complaint,complaint,Transportation,Steel plate complaint,
+TRM-Steel Plate Repair,complaint,Transportation,,
+TRM-Street Cut Issues,complaint,Transportation,Street cut issues,
+TRM-Street Light Out,complaint,Transportation,,
+TRM-Street Repairs,complaint,Transportation,,
+TRM-Street and Crosswalk Markings,complaint,Transportation,Street and crosswalk markings,
+TRM-WO Street and Crosswalk Markings,complaint,Transportation,Street and crosswalk markings,
+TRS-48 Hour Parking Complaint,complaint,Transportation,48 Hour Parking / Abandoned Vehicle,
+TRS-48 Hour Parking/Abandoned Vehicle,complaint,Transportation,48 Hour Parking / Abandoned Vehicle,
+TRS-48 Hour Parking/Abandoned Vehicle (DOT SAFETY USE ONLY),city_initiated,Transportation,48 Hour Parking / Abandoned Vehicle,internal type: BCDOT Safety Division officers log vehicles parked 48+ hours or abandoned
+TRS-Abandoned Vehicle,complaint,Transportation,48 Hour Parking / Abandoned Vehicle,
+TRS-Parking Complaint,complaint,Transportation,,
+TRT-Flex posts,complaint,Transportation,Flex posts,
+TRT-Sign Damaged/Sign Structure,complaint,Transportation,Sign damaged,
+TRT-Signal Temp Stop Sign Removal,complaint,Transportation,Temp stop sign removal,
+TRT-Signal Temp Stop Sign Removal (DNU),complaint,Transportation,Temp stop sign removal,
+TRT-Signal Timing,complaint,Transportation,,signal timing problems (too long green/red
+TRT-Street and Crosswalk Markings,complaint,Transportation,Street and crosswalk markings,
+TRT-Traffic Signal Repairs,complaint,Transportation,,
+TTR-Snow Abandoned Vehicle Relocate,complaint,Transportation,,
+TTR-Vehicle Removal,complaint,Transportation,,
+WW-Contractor Issues,complaint,Water Wastewater,,
+WW-Hydrant Damaged,complaint,Water Wastewater,,
+WW-Hydrant Leaking,complaint,Water Wastewater,,
+WW-Hydrant Open,complaint,Water Wastewater,,
+WW-Sediment or Erosion Problem,complaint,Water Wastewater,,
+WW-Sewer Misc Investigation,complaint,Water Wastewater,,
+WW-Sewer Overflow,complaint,Water Wastewater,,
+WW-Sewer Water In Basement,complaint,Water Wastewater,,
+WW-Storm Damaged Inlet,complaint,Water Wastewater,,
+WW-Storm Flooded Street,complaint,Water Wastewater,,
+WW-Storm Inlet Choke,complaint,Water Wastewater,,
+WW-Storm Misc Investigation,complaint,Water Wastewater,,
+WW-Storm Water In Basement,complaint,Water Wastewater,,
+WW-Surface Repair,complaint,Water Wastewater,,
+WW-Water Discolored,complaint,Water Wastewater,,
+WW-Water Leak (Exterior),complaint,Water Wastewater,,
+WW-Water Low Pressure,complaint,Water Wastewater,,
+WW-Water Meter Cover Missing or Damaged,complaint,Water Wastewater,,
+WW-Water Meter Leak,complaint,Water Wastewater,,
+WW-Water No Water,complaint,Water Wastewater,,
+WW-Water Noise In Pipe,complaint,Water Wastewater,,
+WW-Water Odor/Bad Taste,complaint,Water Wastewater,,
+WW-Water Rip Rap,complaint,Water Wastewater,,
+WW-Water Water In Basement,complaint,Water Wastewater,,
+WW-Waterway Pollution Investigation,complaint,Water Wastewater,,
+CC-Constituent Services Request,info,City Council,,City Council constituent services
+DPW - Calendar  or  Water Quality Report Request,info,Solid Waste,Calendar / water quality report request,
+DPW-Calendar or Water Quality Report Request,info,Public Works,Calendar / water quality report request,
+ECC-Citizen Compliment or Praise,info,Multiple,,feedback
+ECC-Community Engagement Sessions,info,ECC,,
+ECC-DHCD Permit Customer Support Escalation,info,Housing,,permit support escalation
+ECC-DHCD Permit Customer Support Information,info,ECC,,
+ECC-Escalation,info,Multiple,,call-center workflow (escalates another request)
+ECC-Graffiti Complaint,complaint,Transportation,,
+ECC-Information Request,info,ECC,,call center information; 100% closed < 4 h
+ECC-Language Access Concern,info,ECC,,feedback
+ECC-Language Line,info,ECC,,
+ECC-Miscellaneous Request,info,Multiple,,catch-all; 72% closed < 4 h
+ECC-Multi-Language Compliments or Concerns,info,ECC,,feedback
+ECC-Supervisor Follow-Up,info,ECC,,call-center workflow
+ECC-Vehicle Look Up,info,ECC,,towed-vehicle lookup
+HLTH-Pharmacy Resource Request,info,Health,,
+MOIT-Open Baltimore,info,Unassigned,,open data portal questions
+PABC-Residential Parking Permit Inquiries,info,Parking Authority,,
+PABC-Valet Regulations Inquiries,info,Parking Authority,,
+TR-Escalation,info,Transportation,,escalates another request
+WW-Customer Inquiries,info,Water Wastewater,,
+"""HLTH-Animal Dead Animal Pick Up, Death of a Pet (Tracking)""",service,Health,,
+BGE-Extend Feed,service,BGE,,
+BGE-StLight Pole Installation,service,BGE,,
+FIR-Fire Code Inspection Request,service,Fire Department,,
+FIR-Fire Smoke Alarm Installation Request,service,Fire Department,,
+HCD-Home Repair Services,service,Housing,,
+HCD-OECS-No Heat Referral,service,Housing,,referral for heating assistance
+HCD-Weatherization,service,Housing,,
+HLTH-Animal Domestic Animal Trap or Capture Request,service,Health,,
+HLTH-Animal Healthy Unwanted Animals (Tracking),service,Health,,
+HLTH-EV Syringe Disposal Request,service,Health,Syringe disposal,
+HLTH-Syringe Disposal Request,service,Health,Syringe disposal,
+OEM-Snow Corps Resident Request,service,Unassigned,,snow shoveling help for residents
+PABC-ADA Signage Request on PABC Lot,service,Parking Authority,,parking signage / zone request
+PABC-Driveway Signage Request,service,Parking Authority,,parking signage / zone request
+PABC-Electric Vehicle Charging Station Request,service,Parking Authority,,parking signage / zone request
+PABC-General Parking Request,service,Parking Authority,,parking signage / zone request
+PABC-Handicapped Parking Request,service,Parking Authority,,parking signage / zone request
+PABC-Passenger Loading Zone,service,Parking Authority,,parking signage / zone request
+PABC-Residential Reserved Disabled Parking Request,service,Parking Authority,,parking signage / zone request
+PABC-Temporary Retail Loading Zone,service,Parking Authority,,parking signage / zone request
+PABC-Truck Loading Zone,service,Parking Authority,,parking signage / zone request
+RP-Street Tree Planting,service,Recreation & Parks,,
+SW- City Trash Can or Recycling Cart Concern,service,Solid Waste,City trash / recycling can issue,
+SW-Appliance (Saturday White Goods),service,Solid Waste,Appliance (white goods) pickup,
+SW-Appliance (Testing),service,Solid Waste,Appliance (white goods) pickup,
+SW-Appliance (White Goods),service,Solid Waste,Appliance (white goods) pickup,
+SW-Appliance (White Goods) Special,service,Solid Waste,,
+SW-Bag Pickup,service,Solid Waste,,
+SW-Bulk Scheduled,service,Solid Waste,Bulk scheduled pickup,
+SW-Bulk Scheduled (FOR SATURDAY'S ONLY),service,Solid Waste,Bulk scheduled pickup,
+SW-Bulk Scheduled-Saturday,service,Solid Waste,Bulk scheduled pickup,
+SW-Bulk Scheduled-Weekday,service,Solid Waste,Bulk scheduled pickup,
+SW-Bulk Special,service,Solid Waste,,
+SW-Christmas Tree Removal,service,Solid Waste,,
+SW-City Recycling Bin Issue,service,Solid Waste,City trash / recycling can issue,
+SW-City Trash Can Issue,service,Solid Waste,City trash / recycling can issue,
+SW-City Trash Can or Recycling Can Issue,service,Solid Waste,City trash / recycling can issue,
+SW-City Trash Can or Recycling Cart Concern,service,Solid Waste,City trash / recycling can issue,
+SW-City Trash Can or Recycling Cart Lost or Stolen,service,Solid Waste,City trash / recycling can issue,
+SW-City Trash or Recycling Can Issue,service,Solid Waste,City trash / recycling can issue,
+SW-Clean Corps Request,service,Solid Waste,,
+SW-Clean Up,service,Solid Waste,,
+SW-Clean Up (Mayor’s Fall Cleanup),service,Solid Waste,,
+SW-Clean Up (Mayor’s Spring Cleanup),service,Solid Waste,,
+SW-Dumpster Collection,service,Solid Waste,,
+SW-Graffiti Removal-Owner's Request,service,Solid Waste,,owner asks for removal on own property
+SW-Leaf Collection Scheduling,service,Solid Waste,,
+SW-Municipal Trash Can Concern,service,Solid Waste,City trash / recycling can issue,
+SW-Municipal Trash Can Stolen/Lost,service,Solid Waste,City trash / recycling can issue,
+SW-Public (Corner) Trash Can Request/Removal,service,Solid Waste,,
+SW-RP Bulk Pickup,service,Solid Waste,,
+SW-Residential Recycling Carts,service,Solid Waste,City trash / recycling can issue,
+SW-School Recycling,service,Solid Waste,,
+SW-Yard Waste Pickup,service,Solid Waste,,
+TR-Sign Issue,service,Transportation,Sign new / change request,
+TR-Youth Snow Program Resident Registration,service,Transportation,,program registration
+TRM-Barricades-Install,service,Transportation,,
+TRM-Barricades-Removal,service,Transportation,,
+TRM-Saltbox Refill,service,Transportation,,
+TRM-Sandbag Pick Up,service,Transportation,,
+TRM-Slow Street,service,Transportation,,
+TRM-WO Sign Installation,service,Transportation,Sign new / change request,
+TRM-WO Sign Removal,service,Transportation,Sign new / change request,
+TRS-Parking Away Notification,service,Transportation,,
+TRT-All Way Stop,service,Transportation,,request for traffic change
+TRT-Angled Parking Request,service,Transportation,,request for traffic change
+TRT-Crosswalks,service,Transportation,,request for traffic change
+TRT-New Stop Sign,service,Transportation,,request for traffic change
+TRT-New Traffic Sign,service,Transportation,Sign new / change request,
+TRT-New Traffic Signal,service,Transportation,,request for traffic change
+TRT-One Way Conversion,service,Transportation,,request for traffic change
+TRT-School Zone,service,Transportation,,request for traffic change
+TRT-Sign Faded/Missing/Remove/Change,service,Transportation,Sign new / change request,
+TRT-Sign Faded/Missing/Remove/Change/New,service,Transportation,Sign new / change request,
+TRT-Sign New,service,Transportation,Sign new / change request,
+TRT-Sign New/Remove/Change,service,Transportation,Sign new / change request,
+TRT-Traffic Calming,service,Transportation,,request for traffic change
+TRT-Traffic Sign Request,service,Transportation,Sign new / change request,
+TRT-Traffic Study,service,Transportation,,request for traffic change
+TRT-Truck Study,service,Transportation,,request for traffic change
+TTR-Abandoned Vehicle Turn-in Program,service,Transportation,,
+TTR-Vehicle Relocation,service,Transportation,,
+WW-Water Turn Off (Request),service,Water Wastewater,,
+WW-Water Turn Off Seasonal,service,Water Wastewater,,
+WW-Water Turn On (Request),service,Water Wastewater,,
+WW-Water Turn On Seasonal,service,Water Wastewater,,

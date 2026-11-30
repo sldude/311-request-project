@@ -25,6 +25,15 @@ Rules applied everywhere:
     which are closed almost instantly because another request handles the problem
   - close-time buckets: <4h, 4-24h, 1-2d, 2-7d, 1-2w, 2-4w, 1-3mo (90 d), >3mo
 
+Also (admin setup only):
+  sr_type_category     lookup table loaded from reference/sr_type_categories.csv (hand-reviewed):
+                       category = complaint | service | city_initiated | info | admin,
+                       department = the agency that handles the type, per the data's own agency
+                       column ('Multiple' if no agency handles 60%+), and
+                       type_group = one name for request types that were renamed over the years
+                       (counts are additive, so the dashboard can sum views by group)
+  requests_map_idx     index for the dashboard's live map-point query
+
 Ownership: the views are owned by the pipeline role (PIPELINE_USER), because
 Postgres only lets the owner refresh a materialized view and the daily GitHub
 Actions job runs as that role. The dashboard role can only SELECT from them.
@@ -38,6 +47,7 @@ Usage (setup needs the admin user from .env):
 """
 
 import argparse
+import csv
 import hashlib
 import os
 import time
@@ -124,7 +134,8 @@ SELECT nsa_id, sr_type, date_trunc('month', created_local)::date AS month,
        {CREATED_METRICS}
 FROM {base(False)}
 WHERE nsa_id IS NOT NULL
-GROUP BY 1, 2, 3""",
+GROUP BY 1, 2, 3
+ORDER BY month  -- stored in month order: "all neighborhoods, this year" reads one compact block""",
         ["nsa_id", "sr_type", "month"], ["month"]),
 
     "mv_city_monthly": (f"""
@@ -142,7 +153,8 @@ SELECT {CITY_NSA}, sr_type, close_month,
 FROM (SELECT *, date_trunc('month', close_local)::date AS close_month
       FROM {base(True)} WHERE has_close) c
 GROUP BY GROUPING SETS ((nsa_id, sr_type, close_month), (sr_type, close_month))
-HAVING {CITY_HAVING}""",
+HAVING {CITY_HAVING}
+ORDER BY close_month""",
         ["nsa_id", "sr_type", "close_month"], ["close_month"]),
 
     # as_of = newest request in the data (not "now"), so a few missed daily
@@ -208,6 +220,28 @@ HAVING {CITY_HAVING}""",
 }
 
 
+# Indexes on the base tables for the dashboard's live (non-summary) queries.
+BASE_INDEXES = [
+    # Map points: one neighborhood + one type + a date range. INCLUDE lets Postgres
+    # answer from the index alone (no reads of the 4 GB table).
+    "CREATE INDEX IF NOT EXISTS requests_map_idx ON requests (nsa_id, sr_type, created_date)"
+    " INCLUDE (longitude, latitude) WHERE NOT is_deleted",
+]
+
+# sr_type -> category / type_group lookup, edited by hand in reference/sr_type_categories.csv.
+CATEGORY_CSV = ROOT / "reference" / "sr_type_categories.csv"
+CATEGORIES = ["complaint", "service", "city_initiated", "info", "admin"]
+CATEGORY_COLUMNS = ["sr_type", "category", "department", "type_group", "note"]
+CATEGORY_DDL = f"""
+CREATE TABLE sr_type_category (
+    sr_type    text PRIMARY KEY,
+    category   text NOT NULL CHECK (category IN ({', '.join(f"'{c}'" for c in CATEGORIES)})),
+    department text NOT NULL,
+    type_group text NOT NULL,
+    note       text
+)"""
+
+
 def definition_tag(name: str) -> str:
     """Short hash of a view's SQL, stored as its COMMENT to detect stale definitions."""
     return "dashboard_setup.py " + hashlib.sha256(VIEWS[name][0].encode()).hexdigest()[:12]
@@ -250,6 +284,27 @@ def create_view(con: psycopg.Connection, name: str, owner: str, ro_user: str) ->
     print(f"  created  {name:<21} {rows:>10,} rows  {size(con, name):>8}  built in {built:5.1f}s")
 
 
+def load_categories(con: psycopg.Connection, ro_user: str) -> None:
+    """Replace the sr_type_category table with the contents of the reviewed CSV."""
+    with open(CATEGORY_CSV, newline="", encoding="utf-8") as f:
+        rows = [(r["sr_type"], r["category"], r["department"], r["type_group"] or r["sr_type"], r["note"] or None)
+                for r in csv.DictReader(f)]
+    bad = sorted({r[1] for r in rows} - set(CATEGORIES))
+    if bad:
+        raise SystemExit(f"{CATEGORY_CSV.name}: unknown categories {bad}; allowed: {CATEGORIES}")
+    # Small lookup: drop and recreate on every load so new columns are always picked up.
+    with con.transaction():
+        con.execute("DROP TABLE IF EXISTS sr_type_category")
+        con.execute(CATEGORY_DDL)
+        with con.cursor() as cur, cur.copy(f"COPY sr_type_category ({', '.join(CATEGORY_COLUMNS)}) "
+                                           "FROM STDIN") as copy:
+            for r in rows:
+                copy.write_row(r)
+        con.execute(sql.SQL("GRANT SELECT ON sr_type_category TO {}").format(sql.Identifier(ro_user)))
+    counts = con.execute("SELECT category, count(*) FROM sr_type_category GROUP BY 1 ORDER BY 2 DESC").fetchall()
+    print(f"categories  : loaded {len(rows)} types (" + ", ".join(f"{c} {n}" for c, n in counts) + ")")
+
+
 def setup(rebuild: list[str]) -> None:
     owner, ro_user = os.environ["PIPELINE_USER"], os.environ["DASHBOARD_USER"]
     unknown = [n for n in rebuild if n not in VIEWS]
@@ -268,6 +323,14 @@ def setup(rebuild: list[str]) -> None:
         con.execute(sql.SQL("ALTER ROLE {} SET statement_timeout = {}").format(
             sql.Identifier(ro_user), sql.Literal(DASHBOARD_TIMEOUT)))
         print(f"roles       : {ro_user} statement_timeout = {DASHBOARD_TIMEOUT}")
+
+        load_categories(con, ro_user)
+
+        con.execute("SET maintenance_work_mem = '256MB'")
+        for stmt in BASE_INDEXES:
+            s = time.time()
+            con.execute(stmt)
+            print(f"index       : {stmt.split(' ON ')[0].split()[-1]} ready ({time.time() - s:.1f}s)")
 
         print("views:")
         t0 = time.time()
@@ -340,6 +403,12 @@ def verify() -> None:
         for as_of, cur, prev in ytd:
             print(f"  year-to-date as of {as_of}: {cur:,} requests vs {prev:,} same window last year "
                   f"({(cur - prev) / prev:+.1%})")
+        # New types appear over time (from the API); they need a row in the CSV.
+        missing = con.execute("SELECT DISTINCT sr_type FROM mv_city_monthly "
+                              "EXCEPT SELECT sr_type FROM sr_type_category ORDER BY 1").fetchall()
+        print(f"  request types without a category: {len(missing)}"
+              + (" -> add to reference/sr_type_categories.csv: " + "; ".join(r[0] for r in missing)
+                 if missing else ""))
 
     # The dashboard role can read the views but not refresh them.
     ro_user = os.environ["DASHBOARD_USER"]
