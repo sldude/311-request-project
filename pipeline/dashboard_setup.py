@@ -34,6 +34,21 @@ Also (admin setup only):
                        (counts are additive, so the dashboard can sum views by group)
   requests_map_idx     index for the dashboard's live map-point query
 
+History / current split (added 2026-12-01 after a full refresh of all 13M rows
+ran the 1 GB db.t4g.micro out of memory and RDS restarted it):
+  The API only returns recent records, so old requests never change. Every view
+  except mv_ytd_yoy is stored in two parts, split by CREATED date at CURRENT_FROM:
+    mv_x_hist   plain TABLE, requests created before CURRENT_FROM; built once, never refreshed
+    mv_x_cur    MATERIALIZED VIEW, requests created on/after CURRENT_FROM; refreshed daily
+    mv_x        plain VIEW = mv_x_hist UNION ALL mv_x_cur  <- the dashboard reads only this
+  Every month / year group falls entirely in one part, so counts and medians are
+  exact. Exception: mv_close_monthly groups by CLOSE month, so a request created
+  before CURRENT_FROM and closed after it puts the same (nsa_id, sr_type,
+  close_month) key in both parts. Dashboard queries must SUM() view counts
+  (they always do: counts are additive); never assume one row per key.
+  mv_ytd_yoy stays a single materialized view (it only reads the last 2 years).
+  Moving CURRENT_FROM forward (about once a year) = run --rebuild-history.
+
 Ownership: the views are owned by the pipeline role (PIPELINE_USER), because
 Postgres only lets the owner refresh a materialized view and the daily GitHub
 Actions job runs as that role. The dashboard role can only SELECT from them.
@@ -41,8 +56,9 @@ Actions job runs as that role. The dashboard role can only SELECT from them.
 Usage (setup needs the admin user from .env):
     .venv/Scripts/python pipeline/dashboard_setup.py               # create missing views, indexes, grants
     .venv/Scripts/python pipeline/dashboard_setup.py --rebuild mv_x  # drop + recreate (after changing its SQL)
+    .venv/Scripts/python pipeline/dashboard_setup.py --rebuild-history  # rebuild all split views (after moving CURRENT_FROM)
     .venv/Scripts/python pipeline/dashboard_setup.py --verify      # compare view totals to the source tables
-    .venv/Scripts/python pipeline/dashboard_setup.py --refresh     # refresh all views (what Actions runs)
+    .venv/Scripts/python pipeline/dashboard_setup.py --refresh     # refresh the current parts (what Actions runs)
     .venv/Scripts/python pipeline/dashboard_setup.py --refresh --as-pipeline   # same, as PIPELINE_USER
 """
 
@@ -52,6 +68,7 @@ import hashlib
 import os
 import time
 from pathlib import Path
+from typing import Callable, NamedTuple
 
 import psycopg
 from dotenv import load_dotenv
@@ -63,23 +80,35 @@ CITY = 0                      # nsa_id used for "all of Baltimore" rows
 REPEAT_MIN = 3                # mv_repeat_addresses keeps addresses with at least this many requests
 DASHBOARD_TIMEOUT = "5s"      # statement_timeout for the read-only dashboard role
 
+# Requests created on/after this Baltimore-local date go in the daily-refreshed
+# "_cur" parts; older ones in the frozen "_hist" tables. Two years of slack: the
+# API layer only has the current year, but a year-old record may still get late
+# updates around New Year. Move it forward ~yearly, then run --rebuild-history.
+CURRENT_FROM = "2025-01-01"
+_CUTOFF = f"'{CURRENT_FROM} 00:00 {TZ}'::timestamptz"
+
 # --- shared SQL pieces --------------------------------------------------------
 
-def _source(table: str, located: bool) -> str:
+def part_filter(part: str | None) -> str:
+    """Extra WHERE condition selecting the history (hist), current (cur) or all (None) requests."""
+    return {None: "", "hist": f" AND created_date < {_CUTOFF}", "cur": f" AND created_date >= {_CUTOFF}"}[part]
+
+
+def _source(table: str, located: bool, part: str | None) -> str:
     nsa = "nsa_id" if located else "NULL::smallint AS nsa_id"
     return f"""
         SELECT {nsa}, {str(located).upper()} AS located,
                coalesce(sr_type, '(none)') AS sr_type, coalesce(agency, '(none)') AS agency,
                sr_status, created_date, close_date
         FROM {table}
-        WHERE NOT is_deleted AND created_date IS NOT NULL"""
+        WHERE NOT is_deleted AND created_date IS NOT NULL{part_filter(part)}"""
 
 
-def base(include_no_location: bool) -> str:
+def base(include_no_location: bool, part: str | None = None) -> str:
     """One row per request, with the derived columns every view uses."""
-    src = _source("requests", True)
+    src = _source("requests", True, part)
     if include_no_location:
-        src += "\n        UNION ALL" + _source("requests_no_location", False)
+        src += "\n        UNION ALL" + _source("requests_no_location", False, part)
     return f"""(
     SELECT s.*,
            s.created_date AT TIME ZONE '{TZ}' AS created_local,
@@ -126,32 +155,44 @@ CREATED_METRICS = f"""count(*) AS n,
 CITY_NSA = f"CASE WHEN grouping(nsa_id) = 1 THEN {CITY} ELSE nsa_id END::smallint AS nsa_id"
 CITY_HAVING = "(grouping(nsa_id) = 1 OR nsa_id IS NOT NULL)"
 
-# --- the views: name -> (SELECT, [unique index columns], [extra index column lists]) ----------
+# --- the views ------------------------------------------------------------------
+# name -> View(sql(part), unique index columns, extra index column lists, split).
+# split=True: built as name_hist (part 'hist') + name_cur (part 'cur') + a UNION ALL
+# view named name. split=False: one materialized view (sql called with part None).
+# Unique indexes are per part (REFRESH ... CONCURRENTLY needs one on name_cur).
 
-VIEWS: dict[str, tuple[str, list[str], list[str]]] = {
-    "mv_nsa_monthly": (f"""
+class View(NamedTuple):
+    sql: Callable[[str | None], str]
+    unique: list[str]
+    extra: list[str]
+    split: bool = True
+
+
+VIEWS: dict[str, View] = {
+    "mv_nsa_monthly": View(lambda p: f"""
 SELECT nsa_id, sr_type, date_trunc('month', created_local)::date AS month,
        {CREATED_METRICS}
-FROM {base(False)}
+FROM {base(False, p)}
 WHERE nsa_id IS NOT NULL
 GROUP BY 1, 2, 3
 ORDER BY month  -- stored in month order: "all neighborhoods, this year" reads one compact block""",
         ["nsa_id", "sr_type", "month"], ["month"]),
 
-    "mv_city_monthly": (f"""
+    "mv_city_monthly": View(lambda p: f"""
 SELECT sr_type, agency, date_trunc('month', created_local)::date AS month,
        {CREATED_METRICS},
        count(*) FILTER (WHERE NOT located) AS n_no_location
-FROM {base(True)}
+FROM {base(True, p)}
 GROUP BY 1, 2, 3""",
         ["sr_type", "agency", "month"], ["month"]),
 
-    "mv_close_monthly": (f"""
+    # Split by CREATED date like the others, so a close_month key can be in both parts (see top).
+    "mv_close_monthly": View(lambda p: f"""
 SELECT {CITY_NSA}, sr_type, close_month,
        count(*) AS n_closed,
        {CLOSE_METRICS}
 FROM (SELECT *, date_trunc('month', close_local)::date AS close_month
-      FROM {base(True)} WHERE has_close) c
+      FROM {base(True, p)} WHERE has_close) c
 GROUP BY GROUPING SETS ((nsa_id, sr_type, close_month), (sr_type, close_month))
 HAVING {CITY_HAVING}
 ORDER BY close_month""",
@@ -159,7 +200,8 @@ ORDER BY close_month""",
 
     # as_of = newest request in the data (not "now"), so a few missed daily
     # updates don't make this year look artificially low.
-    "mv_ytd_yoy": (f"""
+    # Not split: it only reads last year + this year, and its window moves daily.
+    "mv_ytd_yoy": View(lambda p: f"""
 WITH a AS (
     SELECT greatest((SELECT max(created_date) FROM requests),
                     (SELECT max(created_date) FROM requests_no_location)) AT TIME ZONE '{TZ}' AS t
@@ -175,20 +217,20 @@ GROUP BY GROUPING SETS ((nsa_id, sr_type), (sr_type))
 HAVING {CITY_HAVING}
    AND count(*) FILTER (WHERE created_local >= date_trunc('year', a.t)
                            OR created_local <= a.t - interval '1 year') > 0""",
-        ["nsa_id", "sr_type"], []),
+        ["nsa_id", "sr_type"], [], split=False),
 
-    "mv_weekday_hour": (f"""
+    "mv_weekday_hour": View(lambda p: f"""
 SELECT {CITY_NSA}, year, dow, hour, count(*) AS n
 FROM (SELECT nsa_id,
              extract(year FROM created_local)::smallint AS year,
              extract(isodow FROM created_local)::smallint AS dow,   -- 1 = Monday ... 7 = Sunday
              extract(hour FROM created_local)::smallint AS hour
-      FROM {base(True)}) w
+      FROM {base(True, p)}) w
 GROUP BY GROUPING SETS ((nsa_id, year, dow, hour), (year, dow, hour))
 HAVING {CITY_HAVING}""",
         ["nsa_id", "year", "dow", "hour"], []),
 
-    "mv_repeat_addresses": (f"""
+    "mv_repeat_addresses": View(lambda p: f"""
 SELECT street_key, nsa_id,
        extract(year FROM created_date AT TIME ZONE '{TZ}')::smallint AS year,
        count(*) AS n,
@@ -198,13 +240,14 @@ SELECT street_key, nsa_id,
        avg(longitude) AS lon, avg(latitude) AS lat,
        min(created_date) AS first_created, max(created_date) AS last_created
 FROM requests
-WHERE NOT is_deleted AND created_date IS NOT NULL AND street_key IS NOT NULL AND nsa_id IS NOT NULL
+WHERE NOT is_deleted AND created_date IS NOT NULL AND street_key IS NOT NULL AND nsa_id IS NOT NULL{part_filter(p)}
 GROUP BY 1, 2, 3
 HAVING count(*) >= {REPEAT_MIN}""",
         ["street_key", "nsa_id", "year"], ["nsa_id, year, n DESC", "year, n DESC"]),
 
     # Grouping sets: type x year (city), neighborhood x year (all types), year (city, all types).
-    "mv_close_time_stats": (f"""
+    # Medians stay exact after the split: each created year lies entirely in one part.
+    "mv_close_time_stats": View(lambda p: f"""
 SELECT {CITY_NSA},
        CASE WHEN grouping(sr_type) = 1 THEN '(all)' ELSE sr_type END AS sr_type,
        year,
@@ -213,7 +256,7 @@ SELECT {CITY_NSA},
        percentile_cont(0.9) WITHIN GROUP (ORDER BY close_hrs) AS p90_hrs,
        avg(close_hrs) AS mean_hrs
 FROM (SELECT nsa_id, sr_type, extract(year FROM created_local)::smallint AS year, close_hrs
-      FROM {base(True)} WHERE close_hrs IS NOT NULL) t
+      FROM {base(True, p)} WHERE close_hrs IS NOT NULL) t
 GROUP BY GROUPING SETS ((sr_type, year), (nsa_id, year), (year))
 HAVING {CITY_HAVING}""",
         ["nsa_id", "sr_type", "year"], []),
@@ -226,6 +269,9 @@ BASE_INDEXES = [
     # answer from the index alone (no reads of the 4 GB table).
     "CREATE INDEX IF NOT EXISTS requests_map_idx ON requests (nsa_id, sr_type, created_date)"
     " INCLUDE (longitude, latitude) WHERE NOT is_deleted",
+    # Lets the daily refresh of the _cur parts and mv_ytd_yoy read only recent
+    # no-location rows instead of scanning all 2.26M.
+    "CREATE INDEX IF NOT EXISTS requests_no_location_created_idx ON requests_no_location (created_date)",
 ]
 
 # sr_type -> category / type_group lookup, edited by hand in reference/sr_type_categories.csv.
@@ -242,9 +288,24 @@ CREATE TABLE sr_type_category (
 )"""
 
 
-def definition_tag(name: str) -> str:
-    """Short hash of a view's SQL, stored as its COMMENT to detect stale definitions."""
-    return "dashboard_setup.py " + hashlib.sha256(VIEWS[name][0].encode()).hexdigest()[:12]
+def definition_tag(select: str) -> str:
+    """Short hash of an object's SQL, stored as its COMMENT to detect stale definitions."""
+    return "dashboard_setup.py " + hashlib.sha256(select.encode()).hexdigest()[:12]
+
+
+def parts(name: str) -> list[tuple[str, str, str | None]]:
+    """(object name, kind, part) for each stored object behind a dashboard view name."""
+    if VIEWS[name].split:
+        return [(f"{name}_hist", "TABLE", "hist"), (f"{name}_cur", "MATERIALIZED VIEW", "cur")]
+    return [(name, "MATERIALIZED VIEW", None)]
+
+
+def refresh_target(name: str) -> str:
+    return f"{name}_cur" if VIEWS[name].split else name
+
+
+def union_sql(name: str) -> str:
+    return f"SELECT * FROM {name}_hist\nUNION ALL\nSELECT * FROM {name}_cur"
 
 
 # --- database helpers ---------------------------------------------------------
@@ -258,30 +319,74 @@ def connect(user: str, password: str) -> psycopg.Connection:
     )
 
 
-def view_exists(con: psycopg.Connection, name: str) -> bool:
-    return con.execute("SELECT to_regclass(%s) IS NOT NULL", (f"public.{name}",)).fetchone()[0]
+KINDS = {"r": "TABLE", "m": "MATERIALIZED VIEW", "v": "VIEW"}
+
+
+def kind_of(con: psycopg.Connection, obj: str) -> str | None:
+    """'TABLE' / 'MATERIALIZED VIEW' / 'VIEW' if obj exists in public, else None."""
+    row = con.execute("SELECT relkind FROM pg_class WHERE oid = to_regclass(%s)", (f"public.{obj}",)).fetchone()
+    return KINDS.get(row[0]) if row else None
+
+
+def drop(con: psycopg.Connection, obj: str, why: str) -> None:
+    kind = kind_of(con, obj)
+    if kind:
+        con.execute(f"DROP {kind} {obj}")
+        print(f"  dropped  {obj:<26} ({kind.lower()}, {why})")
 
 
 def size(con: psycopg.Connection, name: str) -> str:
     return con.execute("SELECT pg_size_pretty(pg_total_relation_size(%s::regclass))", (name,)).fetchone()[0]
 
 
-def create_view(con: psycopg.Connection, name: str, owner: str, ro_user: str) -> None:
-    select, unique_cols, extra = VIEWS[name]
+def comment_tag(con: psycopg.Connection, obj: str) -> str | None:
+    return con.execute("SELECT obj_description(%s::regclass, 'pg_class')", (obj,)).fetchone()[0]
+
+
+def set_owner_and_grant(con: psycopg.Connection, obj: str, kind: str, tag: str, owner: str, ro_user: str) -> None:
+    con.execute(sql.SQL("COMMENT ON {} {} IS {}").format(sql.SQL(kind), sql.Identifier(obj), sql.Literal(tag)))
+    con.execute(sql.SQL("ALTER {} {} OWNER TO {}").format(sql.SQL(kind), sql.Identifier(obj), sql.Identifier(owner)))
+    con.execute(sql.SQL("GRANT SELECT ON {} TO {}").format(sql.Identifier(obj), sql.Identifier(ro_user)))
+
+
+def create_part(con: psycopg.Connection, name: str, obj: str, kind: str, part: str | None,
+                owner: str, ro_user: str) -> None:
+    """Build one stored part (history TABLE or materialized view) with its indexes."""
+    v = VIEWS[name]
+    select = v.sql(part)
     s = time.time()
-    con.execute(f"CREATE MATERIALIZED VIEW {name} AS {select}\nWITH DATA")
+    con.execute(f"CREATE {kind} {obj} AS {select}\nWITH DATA")
     built = time.time() - s
     # A unique index is required for REFRESH ... CONCURRENTLY (readers keep the old data meanwhile).
-    con.execute(f"CREATE UNIQUE INDEX {name}_key ON {name} ({', '.join(unique_cols)})")
-    for i, cols in enumerate(extra, 1):
-        con.execute(f"CREATE INDEX {name}_idx{i} ON {name} ({cols})")
-    con.execute(f"ANALYZE {name}")
-    con.execute(sql.SQL("COMMENT ON MATERIALIZED VIEW {} IS {}").format(
-        sql.Identifier(name), sql.Literal(definition_tag(name))))
-    con.execute(sql.SQL("ALTER MATERIALIZED VIEW {} OWNER TO {}").format(sql.Identifier(name), sql.Identifier(owner)))
-    con.execute(sql.SQL("GRANT SELECT ON {} TO {}").format(sql.Identifier(name), sql.Identifier(ro_user)))
-    rows = con.execute(f"SELECT count(*) FROM {name}").fetchone()[0]
-    print(f"  created  {name:<21} {rows:>10,} rows  {size(con, name):>8}  built in {built:5.1f}s")
+    con.execute(f"CREATE UNIQUE INDEX {obj}_key ON {obj} ({', '.join(v.unique)})")
+    for i, cols in enumerate(v.extra, 1):
+        con.execute(f"CREATE INDEX {obj}_idx{i} ON {obj} ({cols})")
+    con.execute(f"ANALYZE {obj}")
+    set_owner_and_grant(con, obj, kind, definition_tag(select), owner, ro_user)
+    rows = con.execute(f"SELECT count(*) FROM {obj}").fetchone()[0]
+    print(f"  created  {obj:<26} {rows:>10,} rows  {size(con, obj):>8}  built in {built:5.1f}s")
+
+
+def setup_view(con: psycopg.Connection, name: str, rebuild: bool, owner: str, ro_user: str) -> None:
+    split = VIEWS[name].split
+    if rebuild:  # combined view first: it depends on the parts
+        if split:
+            drop(con, name, "rebuild")
+        for obj, _, _ in parts(name):
+            drop(con, obj, "rebuild")
+    if split and kind_of(con, name) == "MATERIALIZED VIEW":
+        drop(con, name, "old single-view layout")  # pre-split version: frees its space before building
+    for obj, kind, part in parts(name):
+        if kind_of(con, obj) is None:
+            create_part(con, name, obj, kind, part, owner, ro_user)
+            continue
+        stale = "" if comment_tag(con, obj) == definition_tag(VIEWS[name].sql(part)) else \
+            f"  <- SQL CHANGED: re-run with --rebuild {name}" + (" (or --rebuild-history)" if split else "")
+        print(f"  exists   {obj:<26} {size(con, obj):>8}{stale}")
+    if split and kind_of(con, name) is None:
+        con.execute(f"CREATE VIEW {name} AS\n{union_sql(name)}")
+        set_owner_and_grant(con, name, "VIEW", definition_tag(union_sql(name)), owner, ro_user)
+        print(f"  created  {name:<26} (view: _hist UNION ALL _cur)")
 
 
 def load_categories(con: psycopg.Connection, ro_user: str) -> None:
@@ -332,33 +437,28 @@ def setup(rebuild: list[str]) -> None:
             con.execute(stmt)
             print(f"index       : {stmt.split(' ON ')[0].split()[-1]} ready ({time.time() - s:.1f}s)")
 
-        print("views:")
+        print(f"views       : history = created before {CURRENT_FROM}, current = on/after")
         t0 = time.time()
         for name in VIEWS:
-            exists = view_exists(con, name)
-            if exists and name in rebuild:
-                con.execute(f"DROP MATERIALIZED VIEW {name}")
-                print(f"  dropped  {name}")
-                exists = False
-            if not exists:
-                create_view(con, name, owner, ro_user)
-                continue
-            comment = con.execute("SELECT obj_description(%s::regclass, 'pg_class')", (name,)).fetchone()[0]
-            stale = "" if comment == definition_tag(name) else "  <- SQL CHANGED: re-run with --rebuild " + name
-            print(f"  exists   {name:<21} {size(con, name):>8}{stale}")
+            setup_view(con, name, name in rebuild, owner, ro_user)
         print(f"done in {(time.time() - t0) / 60:.1f} min")
 
 
 def refresh(as_pipeline: bool) -> None:
+    """Refresh only what can change: the _cur parts and mv_ytd_yoy. _hist tables are never touched."""
     user = os.environ["PIPELINE_USER"] if as_pipeline else os.environ["PGUSER"]
     pw = os.environ["PIPELINE_PASSWORD"] if as_pipeline else os.environ["PGPASSWORD"]
     t0 = time.time()
     with connect(user, pw) as con:
+        # Memory safety on the 1 GB instance: no parallel workers (each one gets its own work_mem).
+        con.execute("SET max_parallel_workers_per_gather = 0")
         for name in VIEWS:
+            target = refresh_target(name)
             s = time.time()
-            con.execute(f"REFRESH MATERIALIZED VIEW CONCURRENTLY {name}")
-            print(f"  refreshed {name:<21} {time.time() - s:6.1f}s")
-    print(f"refresh     : all {len(VIEWS)} views as {user} in {(time.time() - t0) / 60:.1f} min")
+            con.execute(f"REFRESH MATERIALIZED VIEW CONCURRENTLY {target}")
+            print(f"  refreshed {target:<26} {time.time() - s:6.1f}s")
+    print(f"refresh     : {len(VIEWS)} views (created since {CURRENT_FROM}) as {user} "
+          f"in {(time.time() - t0) / 60:.1f} min")
 
 
 def verify() -> None:
@@ -417,7 +517,7 @@ def verify() -> None:
             ro.execute(f"SELECT 1 FROM {name} LIMIT 1")
         print(f"  {ro_user} can SELECT from all {len(VIEWS)} views")
         try:
-            ro.execute("REFRESH MATERIALIZED VIEW mv_ytd_yoy")
+            ro.execute("REFRESH MATERIALIZED VIEW mv_ytd_yoy")  # never runs: ro role isn't the owner
         except psycopg.errors.InsufficientPrivilege:
             print(f"  {ro_user} cannot refresh views (expected)")
         else:
@@ -429,7 +529,9 @@ def verify() -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--rebuild", nargs="+", default=[], metavar="VIEW", help="drop and recreate these views")
-    parser.add_argument("--refresh", action="store_true", help="refresh all views (CONCURRENTLY)")
+    parser.add_argument("--rebuild-history", action="store_true",
+                        help="drop and recreate every split view (after moving CURRENT_FROM)")
+    parser.add_argument("--refresh", action="store_true", help="refresh the current parts (CONCURRENTLY)")
     parser.add_argument("--as-pipeline", action="store_true", help="with --refresh: connect as PIPELINE_USER")
     parser.add_argument("--verify", action="store_true", help="compare view totals to the source tables")
     args = parser.parse_args()
@@ -440,7 +542,8 @@ def main() -> None:
     elif args.verify:
         verify()
     else:
-        setup(args.rebuild)
+        rebuild = args.rebuild + ([n for n, v in VIEWS.items() if v.split] if args.rebuild_history else [])
+        setup(rebuild)
 
 
 if __name__ == "__main__":

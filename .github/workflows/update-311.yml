@@ -3,7 +3,7 @@
 # Schedule (GitHub cron is UTC and may start late on busy days):
 #   Mon-Sat 10:00 UTC (6 AM EST / 7 AM EDT)  daily window update
 #   Sun     10:00 UTC                         --full refresh of all 2026 records
-# After each update, the dashboard's materialized views are refreshed (~15 min).
+# After each update, the dashboard's views for requests since 2025 are refreshed (~6 min).
 # Manual: Actions tab -> "Update 311 data" -> "Run workflow" (pick mode / dry run).
 #
 # RDS only accepts connections from allowed IPs, and GitHub runners get a new IP
@@ -93,6 +93,8 @@ jobs:
       # Stage 9: rebuild the dashboard's summary views from the updated tables.
       # CONCURRENTLY = the dashboard keeps reading the old results until done.
       # Skipped on dry runs (the update was rolled back, nothing changed).
+      # Only the parts holding requests created since CURRENT_FROM are refreshed
+      # (~6 min); refreshing all 13M rows ran the 1 GB instance out of memory (2026-11-30).
       - name: Refresh dashboard views
         if: ${{ !inputs.dry_run }}
         env:
