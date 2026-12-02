@@ -11,7 +11,8 @@ import { categoryInfo, parseCategory } from "@/lib/categories";
 import { fmtLq, fmtRate, metricsFor, parseMetric, shade } from "@/lib/choropleth";
 import { fmtChange, fmtDate, fmtInt } from "@/lib/format";
 import {
-  MIN_POPULATION, getAsOf, getNsaRanking, getNsaYearSummary, getTypeGroupOptions, type NsaRow,
+  MIN_POPULATION, MIN_SPEED_TIMED, MIN_SPEED_TIMED_TYPE, getAsOf, getNsaRanking, getNsaYearSummary,
+  getTypeGroupOptions, type NsaRow, type NsaYearRow,
 } from "@/lib/neighborhood-data";
 import { CITY, YEAR_CHOICES, getTypeStats, getYears, pickYear } from "@/lib/type-ranking-data";
 
@@ -48,9 +49,14 @@ async function Neighborhoods({ searchParams }: { searchParams: SP }) {
   const year = asOf.slice(0, 4);
   const rankYear = pickYear(sp.year, years, Number(year));
   const yearParam = first(sp.year) ? String(rankYear) : undefined; // keep ?year= only if chosen
-  const [yearSummary, cityTypes] = await Promise.all([
+  const [yearSummary, cityTypes, nowSummary, speedSummary] = await Promise.all([
     getNsaYearSummary(cat, rankYear), getTypeStats(CITY, cat, rankYear),
+    // Map: open/closed counts for this year so far, close speed for the picked year (both for the chosen type).
+    getNsaYearSummary(cat, Number(year), type), getNsaYearSummary(cat, rankYear, type),
   ]);
+  const nowBy = new Map<number, NsaYearRow>(nowSummary.map((r) => [r.nsaId, r]));
+  const speedBy = new Map<number, NsaYearRow>(speedSummary.map((r) => [r.nsaId, r]));
+  const minSpeedTimed = type ? MIN_SPEED_TIMED_TYPE : MIN_SPEED_TIMED;
   const what = type ?? info.noun; // what's being counted, for labels
 
   // Citywide totals over all neighborhoods, for the share-vs-city ratio and the per-capita rate.
@@ -64,8 +70,17 @@ async function Neighborhoods({ searchParams }: { searchParams: SP }) {
   const change = (r: NsaRow) => (r.prevYtd >= MIN_PREV ? r.ytd / r.prevYtd - 1 : null);
   const lq = (r: NsaRow) =>
     type && r.total >= MIN_TOTAL_LQ && cityYtd > 0 ? (r.ytd / r.total) / (cityYtd / cityTotal) : null;
+  const open = (r: NsaRow) => { const x = nowBy.get(r.nsaId); return x ? x.n - x.closed : 0; };
+  const closed = (r: NsaRow) => nowBy.get(r.nsaId)?.closed ?? 0;
+  // Close time vs. city (ratio − 1); needs enough closed requests to compare.
+  const speed = (r: NsaRow) => {
+    const x = speedBy.get(r.nsaId);
+    return x && x.speedRatio !== null && x.speedTimed >= minSpeedTimed ? x.speedRatio - 1 : null;
+  };
   const value = (r: NsaRow) =>
-    metric === "rate" ? rate(r) : metric === "count" ? r.ytd : metric === "lq" ? lq(r) : change(r);
+    metric === "rate" ? rate(r) : metric === "count" ? r.ytd : metric === "lq" ? lq(r)
+      : metric === "speed" ? speed(r) : metric === "open" ? open(r) : metric === "closed" ? closed(r)
+      : metric === "population" ? r.population : change(r);
 
   const fmtValue = metric === "rate" ? fmtRate : fmtInt;
   const { colors, legend } = shade(new Map(rows.map((r) => [r.nsaId, value(r)])), metric, fmtValue);
@@ -73,13 +88,17 @@ async function Neighborhoods({ searchParams }: { searchParams: SP }) {
   for (const r of rows) {
     const c = colors.get(r.nsaId);
     if (!c) continue;
-    const parts = [`${fmtInt(r.ytd)} ${what}`];
+    const parts = [`${r.population === null ? "population unknown" : `${fmtInt(r.population)} residents`}`,
+      `${fmtInt(r.ytd)} ${what}`];
     const rt = rate(r);
     if (rt !== null) parts.push(`${fmtRate(rt)} per 1,000 residents`);
     const l = lq(r);
     if (l !== null) parts.push(`${fmtLq(l)} the citywide share`);
     const ch = change(r);
     if (ch !== null) parts.push(`${fmtChange(ch)} vs. last year`);
+    parts.push(`${fmtInt(open(r))} open, ${fmtInt(closed(r))} closed`);
+    const sp = speed(r);
+    if (sp !== null) parts.push(`${rankYear} close time ${fmtChange(sp)} vs. city`);
     shades[r.nsaId] = { color: c, label: parts.join(" · ") };
   }
 
@@ -97,7 +116,17 @@ async function Neighborhoods({ searchParams }: { searchParams: SP }) {
     lq: `How much more (red) or less (blue) common ${type} is among a neighborhood's ${info.noun} than citywide: ` +
       `2× = twice the citywide share. Neighborhoods with under ${MIN_TOTAL_LQ} ${info.noun} are not shaded.`,
     change: `${GAP_NOTE} Neighborhoods with under ${MIN_PREV} last year are not shaded.`,
+    speed: `Median close time of each request type here vs. the same type citywide, combined over the ` +
+      `neighborhood's types: green = faster, red = slower (e.g. +30% = takes 30% longer). Requests created in ` +
+      `${rankYear}; neighborhoods with under ${minSpeedTimed} closed ${type ? "requests of this type" : "requests"} are not shaded.`,
+    open: `${type ?? info.label} created this year that are still open (as of the last daily update). ` +
+      "Raw counts: bigger neighborhoods naturally have more.",
+    closed: `${type ?? info.label} created this year that have been closed. Raw counts: bigger neighborhoods naturally have more.`,
+    population: "Residents per neighborhood, from the city's neighborhood (NSA) demographics. " +
+      "Parks, cemeteries and industrial areas have few or none.",
   };
+  const mapPeriod = metric === "speed" ? String(rankYear) : `${year} so far`;
+  const mapTitle = metric === "population" ? "Residents per neighborhood" : `${metricTitle}: ${what}, ${mapPeriod}`;
 
   return (
     <>
@@ -111,11 +140,15 @@ async function Neighborhoods({ searchParams }: { searchParams: SP }) {
         <CategoryFilter current={cat} link={(c) => href("/neighborhoods", { category: c, metric, year: yearParam })} />
       </div>
 
-      <Card title={`${metricTitle}: ${what}, ${year} so far`} note={`${notes[metric]} Click a neighborhood for details.`}>
+      <Card title={mapTitle} note={`${notes[metric]} Click a neighborhood for details.`}>
         <div className="mb-3 flex flex-wrap items-center gap-x-6 gap-y-2">
           <TypeSelect options={options.map((o) => ({ group: o.group, n: o.ytd }))} current={type} allLabel={`All ${info.noun}`} path="/neighborhoods"
             baseParams={{ ...(cat === "complaint" ? {} : { category: cat }), metric, ...(yearParam ? { year: yearParam } : {}) }} />
           <Pills label="Map measure" options={metrics} current={metric} link={(m) => self({ metric: m })} />
+          {metric === "speed" && (
+            <Pills label="Year" current={String(rankYear)} link={(y) => self({ year: y })}
+              options={years.slice(0, YEAR_CHOICES).map((y) => [String(y), String(y) === year ? `${y} so far` : String(y)] as const)} />
+          )}
         </div>
         <NsaChoropleth shades={shades} legend={legend} legendTitle={metricTitle} linkSuffix={detailSuffix} />
       </Card>
@@ -130,12 +163,14 @@ async function Neighborhoods({ searchParams }: { searchParams: SP }) {
                 <th className="pr-3 text-right">Per 1,000</th>
                 {type && <th className="pr-3 text-right">Share vs. city</th>}
                 <th className="pr-3 text-right">vs. last year</th>
+                <th className="pr-3 text-right">Open</th>
+                <th className="pr-3 text-right" title={`Close time vs. city, requests created in ${rankYear}`}>Close time vs. city ({rankYear})</th>
                 {!type && <th>Most common type</th>}
               </tr>
             </thead>
             <tbody>
               {sorted.map((r, i) => {
-                const rt = rate(r), l = lq(r);
+                const rt = rate(r), l = lq(r), sp = speed(r);
                 return (
                   <tr key={r.nsaId} className="border-b border-zinc-100 dark:border-zinc-900">
                     <td className="py-1 pr-3 text-zinc-400 tabular-nums">{value(r) === null ? "" : i + 1}</td>
@@ -150,6 +185,8 @@ async function Neighborhoods({ searchParams }: { searchParams: SP }) {
                     <td className="pr-3 text-right tabular-nums">
                       {r.prevYtd < MIN_PREV ? (r.ytd ? <NewBadge prev={r.prevYtd} /> : "—") : <Change x={r.ytd / r.prevYtd - 1} />}
                     </td>
+                    <td className="pr-3 text-right tabular-nums">{fmtInt(open(r))}</td>
+                    <td className="pr-3 text-right tabular-nums">{sp === null ? "—" : <Change x={sp} />}</td>
                     {!type && <td className="text-zinc-500">{r.topGroup ?? "—"}</td>}
                   </tr>
                 );

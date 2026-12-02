@@ -277,10 +277,13 @@ const SPEED_MIN_TYPE_N = 5;
 const SPEED_WEIGHT_CAP = 100;
 // A neighborhood needs this many closed requests in the year to be ranked by close speed.
 export const MIN_SPEED_TIMED = 50;
+// ...or this many when comparing a single request type.
+export const MIN_SPEED_TIMED_TYPE = 10;
 
 export type NsaYearRow = {
   nsaId: number; name: string; population: number | null;
-  n: number; // requests created in the year (category)
+  n: number; // requests created in the year (category, or one type group)
+  closed: number; // of those, closed so far (incl. duplicates / transfers); open = n - closed
   timed: number; withinWeek: number; // closed with a usable time / of those, within 7 days
   speedRatio: number | null; // typical close time ÷ citywide, same types (1.2 = 20% slower)
   speedTimed: number; // closed requests behind speedRatio
@@ -292,14 +295,16 @@ export type NsaYearRow = {
  *   ratio = weighted geometric mean over types of (median here + 1 h) / (city median + 1 h)
  * (+1 h keeps types closed "instantly", median 0, from dividing by zero.)
  */
-export async function getNsaYearSummary(cat: CategoryId, year: number): Promise<NsaYearRow[]> {
+export async function getNsaYearSummary(cat: CategoryId, year: number, group: string | null = null): Promise<NsaYearRow[]> {
   "use cache";
   cacheLife("hours");
   return query<NsaYearRow>(
     `WITH m AS (
-       SELECT nsa_id, sum(n) AS n, sum(n_timed) AS timed, sum(b_lt4h + b_4_24h + b_1_2d + b_2_7d) AS wk
+       SELECT nsa_id, sum(n) AS n, sum(n_closed) AS closed, sum(n_timed) AS timed,
+              sum(b_lt4h + b_4_24h + b_1_2d + b_2_7d) AS wk
        FROM mv_nsa_monthly ${CAT_JOIN}
        WHERE month >= make_date($2, 1, 1) AND month < make_date($2 + 1, 1, 1) AND ${CAT_WHERE}
+         AND ($3::text IS NULL OR coalesce(c.type_group, sr_type) = $3)
        GROUP BY 1
      ), city AS (
        SELECT sr_type, median_hrs FROM mv_close_time_stats WHERE nsa_id = 0 AND year = $2 AND sr_type <> '(all)'
@@ -308,14 +313,15 @@ export async function getNsaYearSummary(cat: CategoryId, year: number): Promise<
               least(s.n_timed, ${SPEED_WEIGHT_CAP}) AS w
        FROM mv_close_time_stats s JOIN city USING (sr_type) ${CAT_JOIN}
        WHERE s.nsa_id > 0 AND s.year = $2 AND s.n_timed >= ${SPEED_MIN_TYPE_N} AND ${CAT_WHERE}
+         AND ($3::text IS NULL OR coalesce(c.type_group, sr_type) = $3)
      ), sp AS (
        SELECT nsa_id, sum(n_timed) AS timed, exp(sum(w * log_ratio) / sum(w)) AS ratio FROM t GROUP BY 1
      )
      SELECT nb.nsa_id AS "nsaId", nb.name, nb.population::int AS population,
-            coalesce(m.n, 0)::int AS n, coalesce(m.timed, 0)::int AS timed, coalesce(m.wk, 0)::int AS "withinWeek",
+            coalesce(m.n, 0)::int AS n, coalesce(m.closed, 0)::int AS closed, coalesce(m.timed, 0)::int AS timed, coalesce(m.wk, 0)::int AS "withinWeek",
             sp.ratio::float8 AS "speedRatio", coalesce(sp.timed, 0)::int AS "speedTimed"
      FROM neighborhoods nb LEFT JOIN m USING (nsa_id) LEFT JOIN sp USING (nsa_id)
      ORDER BY nb.name`,
-    [cat, year],
+    [cat, year, group],
   );
 }

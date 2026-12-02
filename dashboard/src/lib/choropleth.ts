@@ -6,6 +6,10 @@ export const METRICS = [
   ["count", "Total requests"],
   ["lq", "Share vs. city"],
   ["change", "Change vs. last year"],
+  ["speed", "Close time vs. city"],
+  ["open", "Open requests"],
+  ["closed", "Closed requests"],
+  ["population", "Residents"],
 ] as const;
 export type MetricId = (typeof METRICS)[number][0];
 
@@ -18,6 +22,10 @@ export function parseMetric(v: string | string[] | undefined, hasType: boolean):
 }
 
 const BLUES = ["#eff6ff", "#c6dbef", "#9ecae1", "#6baed6", "#4292c6", "#2171b5", "#08306b"];
+// Open = red, closed = green (same as the dots on the neighborhood maps).
+const REDS = ["#fff5f0", "#fcbba1", "#fc9272", "#fb6a4a", "#ef3b2c", "#cb181d", "#67000d"];
+const PURPLES = ["#fcfbfd", "#dadaeb", "#bcbddc", "#9e9ac8", "#807dba", "#6a51a3", "#3f007d"];
+const GREENS = ["#f7fcf5", "#c7e9c0", "#a1d99b", "#74c476", "#41ab5d", "#238b45", "#00441b"];
 // Green = fewer requests than last year, red = more.
 const DIVERGING = ["#1a9850", "#91cf60", "#d9ef8b", "#ffffbf", "#fee08b", "#fc8d59", "#d73027"];
 const CHANGE_BREAKS = [-0.3, -0.15, -0.05, 0.05, 0.15, 0.3];
@@ -58,11 +66,13 @@ export function shade(values: Map<number, number | null>, metric: MetricId,
   const colors = new Map<number, string>();
   if (valid.length === 0) return { colors, legend: [] };
 
-  const fixed = metric === "change" ? { breaks: CHANGE_BREAKS, palette: DIVERGING, show: fmtChange }
+  // "speed" is (close-time ratio − 1): green = faster than the city, red = slower.
+  const fixed = metric === "change" || metric === "speed" ? { breaks: CHANGE_BREAKS, palette: DIVERGING, show: fmtChange }
     : metric === "lq" ? { breaks: LQ_BREAKS, palette: LQ_COLORS, show: fmtLq } : null;
   const breaks = fixed?.breaks ?? quantileBreaks(valid, BLUES.length);
   // Sequential scales use the darkest colours when there are fewer breaks.
-  const palette = fixed?.palette ?? BLUES.slice(BLUES.length - breaks.length - 1);
+  const seq = metric === "open" ? REDS : metric === "closed" ? GREENS : metric === "population" ? PURPLES : BLUES;
+  const palette = fixed?.palette ?? seq.slice(seq.length - breaks.length - 1);
   for (const [id, x] of values) if (x !== null) colors.set(id, palette[classOf(x, breaks)]);
 
   const show = fixed?.show ?? fmt;
