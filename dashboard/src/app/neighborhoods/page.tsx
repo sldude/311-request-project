@@ -1,0 +1,172 @@
+// /neighborhoods: citywide map of the 279 neighborhoods + ranking table.
+// URL: ?category=…&type=<type group>&metric=rate|count|lq|change
+import Link from "next/link";
+import { Suspense } from "react";
+import NeighborhoodRankings from "@/components/NeighborhoodRankings";
+import NsaChoropleth, { type Shade } from "@/components/NsaChoropleth";
+import TypeRankings from "@/components/TypeRankings";
+import TypeSelect from "@/components/TypeSelect";
+import { Card, CategoryFilter, Change, GAP_NOTE, MIN_PREV, NewBadge, Pills, href } from "@/components/ui";
+import { categoryInfo, parseCategory } from "@/lib/categories";
+import { fmtLq, fmtRate, metricsFor, parseMetric, shade } from "@/lib/choropleth";
+import { fmtChange, fmtDate, fmtInt } from "@/lib/format";
+import {
+  MIN_POPULATION, getAsOf, getNsaRanking, getNsaYearSummary, getTypeGroupOptions, type NsaRow,
+} from "@/lib/neighborhood-data";
+import { CITY, YEAR_CHOICES, getTypeStats, getYears, pickYear } from "@/lib/type-ranking-data";
+
+export const metadata = { title: "Neighborhoods · Baltimore 311" };
+
+type SP = Promise<Record<string, string | string[] | undefined>>;
+
+// "Share vs. city" needs enough requests in the neighborhood to be meaningful.
+const MIN_TOTAL_LQ = 30;
+// Citywide type rankings: same threshold as the Overview.
+const MIN_TIMED_CITY = 100;
+
+export default function NeighborhoodsPage({ searchParams }: { searchParams: SP }) {
+  return (
+    <div className="w-full space-y-6 px-6 py-6">
+      <Suspense fallback={<p className="text-zinc-500">Loading…</p>}>
+        <Neighborhoods searchParams={searchParams} />
+      </Suspense>
+    </div>
+  );
+}
+
+const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+
+async function Neighborhoods({ searchParams }: { searchParams: SP }) {
+  const sp = await searchParams;
+  const cat = parseCategory(sp.category);
+  const info = categoryInfo(cat);
+  const options = await getTypeGroupOptions(cat);
+  // Only accept a type that exists in this category (e.g. after switching category).
+  const type = options.some((o) => o.group === first(sp.type)) ? first(sp.type)! : null;
+  const metric = parseMetric(sp.metric, type !== null);
+  const [rows, asOf, years] = await Promise.all([getNsaRanking(cat, type), getAsOf(), getYears()]);
+  const year = asOf.slice(0, 4);
+  const rankYear = pickYear(sp.year, years, Number(year));
+  const yearParam = first(sp.year) ? String(rankYear) : undefined; // keep ?year= only if chosen
+  const [yearSummary, cityTypes] = await Promise.all([
+    getNsaYearSummary(cat, rankYear), getTypeStats(CITY, cat, rankYear),
+  ]);
+  const what = type ?? info.noun; // what's being counted, for labels
+
+  // Citywide totals over all neighborhoods, for the share-vs-city ratio and the per-capita rate.
+  const cityYtd = rows.reduce((s, r) => s + r.ytd, 0);
+  const cityTotal = rows.reduce((s, r) => s + r.total, 0);
+  const hasRate = (pop: number | null) => pop !== null && pop >= MIN_POPULATION;
+  const rated = rows.filter((r) => hasRate(r.population));
+  const cityRate = (rated.reduce((s, r) => s + r.ytd, 0) / rated.reduce((s, r) => s + r.population!, 0)) * 1000;
+
+  const rate = (r: NsaRow) => (hasRate(r.population) ? (r.ytd / r.population!) * 1000 : null);
+  const change = (r: NsaRow) => (r.prevYtd >= MIN_PREV ? r.ytd / r.prevYtd - 1 : null);
+  const lq = (r: NsaRow) =>
+    type && r.total >= MIN_TOTAL_LQ && cityYtd > 0 ? (r.ytd / r.total) / (cityYtd / cityTotal) : null;
+  const value = (r: NsaRow) =>
+    metric === "rate" ? rate(r) : metric === "count" ? r.ytd : metric === "lq" ? lq(r) : change(r);
+
+  const fmtValue = metric === "rate" ? fmtRate : fmtInt;
+  const { colors, legend } = shade(new Map(rows.map((r) => [r.nsaId, value(r)])), metric, fmtValue);
+  const shades: Record<number, Shade> = {};
+  for (const r of rows) {
+    const c = colors.get(r.nsaId);
+    if (!c) continue;
+    const parts = [`${fmtInt(r.ytd)} ${what}`];
+    const rt = rate(r);
+    if (rt !== null) parts.push(`${fmtRate(rt)} per 1,000 residents`);
+    const l = lq(r);
+    if (l !== null) parts.push(`${fmtLq(l)} the citywide share`);
+    const ch = change(r);
+    if (ch !== null) parts.push(`${fmtChange(ch)} vs. last year`);
+    shades[r.nsaId] = { color: c, label: parts.join(" · ") };
+  }
+
+  // Table: sorted by the chosen metric, neighborhoods without a value last.
+  const sorted = [...rows].sort((a, b) => (value(b) ?? -Infinity) - (value(a) ?? -Infinity));
+  const detailSuffix = href("", { category: cat });
+  const metrics = metricsFor(type !== null);
+  const metricTitle = metrics.find(([m]) => m === metric)![1];
+  const self = (extra: Record<string, string | undefined>) =>
+    href("/neighborhoods", { category: cat, type: type ?? undefined, metric, year: yearParam, ...extra });
+
+  const notes: Record<typeof metric, string> = {
+    rate: `Neighborhoods with under ${MIN_POPULATION} residents (parks, industrial areas) are not shaded.`,
+    count: "Raw counts: bigger neighborhoods naturally have more requests.",
+    lq: `How much more (red) or less (blue) common ${type} is among a neighborhood's ${info.noun} than citywide: ` +
+      `2× = twice the citywide share. Neighborhoods with under ${MIN_TOTAL_LQ} ${info.noun} are not shaded.`,
+    change: `${GAP_NOTE} Neighborhoods with under ${MIN_PREV} last year are not shaded.`,
+  };
+
+  return (
+    <>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold">Neighborhoods</h1>
+          <p className="text-sm text-zinc-500">
+            {type ?? info.label}, Jan 1 – {fmtDate(asOf)} · citywide {fmtRate(cityRate)} per 1,000 residents
+          </p>
+        </div>
+        <CategoryFilter current={cat} link={(c) => href("/neighborhoods", { category: c, metric, year: yearParam })} />
+      </div>
+
+      <Card title={`${metricTitle}: ${what}, ${year} so far`} note={`${notes[metric]} Click a neighborhood for details.`}>
+        <div className="mb-3 flex flex-wrap items-center gap-x-6 gap-y-2">
+          <TypeSelect options={options.map((o) => ({ group: o.group, n: o.ytd }))} current={type} allLabel={`All ${info.noun}`} path="/neighborhoods"
+            baseParams={{ ...(cat === "complaint" ? {} : { category: cat }), metric, ...(yearParam ? { year: yearParam } : {}) }} />
+          <Pills label="Map measure" options={metrics} current={metric} link={(m) => self({ metric: m })} />
+        </div>
+        <NsaChoropleth shades={shades} legend={legend} legendTitle={metricTitle} linkSuffix={detailSuffix} />
+      </Card>
+
+      <Card title={`All neighborhoods, sorted by ${metricTitle.toLowerCase()}`}>
+        <div className="max-h-[32rem] overflow-y-auto">
+          <table className="w-full text-sm">
+            <thead className="sticky top-0 bg-white dark:bg-zinc-950">
+              <tr className="border-b border-zinc-200 text-left text-zinc-500 dark:border-zinc-800">
+                <th className="py-1 pr-3">#</th><th className="pr-3">Neighborhood</th>
+                <th className="pr-3 text-right">Residents</th><th className="pr-3 text-right">{year}</th>
+                <th className="pr-3 text-right">Per 1,000</th>
+                {type && <th className="pr-3 text-right">Share vs. city</th>}
+                <th className="pr-3 text-right">vs. last year</th>
+                {!type && <th>Most common type</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {sorted.map((r, i) => {
+                const rt = rate(r), l = lq(r);
+                return (
+                  <tr key={r.nsaId} className="border-b border-zinc-100 dark:border-zinc-900">
+                    <td className="py-1 pr-3 text-zinc-400 tabular-nums">{value(r) === null ? "" : i + 1}</td>
+                    <td className="pr-3">
+                      <Link className="text-blue-700 hover:underline dark:text-blue-400"
+                        href={`/neighborhoods/${r.nsaId}${detailSuffix}`}>{r.name}</Link>
+                    </td>
+                    <td className="pr-3 text-right tabular-nums">{r.population === null ? "—" : fmtInt(r.population)}</td>
+                    <td className="pr-3 text-right tabular-nums">{fmtInt(r.ytd)}</td>
+                    <td className="pr-3 text-right tabular-nums">{rt === null ? "—" : fmtRate(rt)}</td>
+                    {type && <td className="pr-3 text-right tabular-nums">{l === null ? "—" : fmtLq(l)}</td>}
+                    <td className="pr-3 text-right tabular-nums">
+                      {r.prevYtd < MIN_PREV ? (r.ytd ? <NewBadge prev={r.prevYtd} /> : "—") : <Change x={r.ytd / r.prevYtd - 1} />}
+                    </td>
+                    {!type && <td className="text-zinc-500">{r.topGroup ?? "—"}</td>}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <NeighborhoodRankings rows={yearSummary} year={rankYear} years={years.slice(0, YEAR_CHOICES)}
+        currentYear={Number(year)} noun={info.noun} detailSuffix={detailSuffix}
+        yearLink={(y) => self({ year: String(y) })} />
+
+      <TypeRankings stats={cityTypes} year={rankYear} years={years.slice(0, YEAR_CHOICES)}
+        currentYear={Number(year)} minTimed={MIN_TIMED_CITY} where="citywide"
+        title={`Baltimore City overall: request types compared, ${rankYear}`}
+        yearLink={(y) => self({ year: String(y) })} />
+    </>
+  );
+}

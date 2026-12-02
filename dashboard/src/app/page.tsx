@@ -1,18 +1,16 @@
 // Overview page ("/"). The category comes from the URL (?category=service), so
 // every view of the page is shareable/bookmarkable.
-import Link from "next/link";
 import { Suspense } from "react";
 import TrendChart from "@/components/TrendChart";
-import { CATEGORIES, categoryInfo, parseCategory, type CategoryId } from "@/lib/categories";
+import TypeRankings from "@/components/TypeRankings";
+import { Card, CategoryFilter, Change, GAP_NOTE, MIN_PREV, NewBadge, Tile, href } from "@/components/ui";
+import { categoryInfo, parseCategory } from "@/lib/categories";
 import { fmtChange, fmtDate, fmtInt, fmtPct } from "@/lib/format";
 import { getDepartments, getKpis, getMonthlyByDepartment, getTopTypeGroups } from "@/lib/overview-data";
+import { CITY, YEAR_CHOICES, getTypeStats, getYears, pickYear } from "@/lib/type-ranking-data";
 
-const GAP_NOTE =
-  "The city's 2025 source file is missing roughly two-thirds of April–May 2025 requests, " +
-  "so changes versus last year are overstated.";
-
-// Below this many requests last year, a % change means little → show "new" instead.
-const MIN_PREV = 50;
+// Citywide, a type needs this many closed requests in the year to rank as fastest/slowest.
+const MIN_TIMED_CITY = 100;
 
 type SP = Promise<Record<string, string | string[] | undefined>>;
 
@@ -27,12 +25,15 @@ export default function OverviewPage({ searchParams }: { searchParams: SP }) {
 }
 
 async function Overview({ searchParams }: { searchParams: SP }) {
-  const cat = parseCategory((await searchParams).category);
+  const sp = await searchParams;
+  const cat = parseCategory(sp.category);
   const info = categoryInfo(cat);
-  const [kpis, monthly, groups, depts] = await Promise.all([
-    getKpis(cat), getMonthlyByDepartment(cat), getTopTypeGroups(cat), getDepartments(cat),
+  const [kpis, monthly, groups, depts, years] = await Promise.all([
+    getKpis(cat), getMonthlyByDepartment(cat), getTopTypeGroups(cat), getDepartments(cat), getYears(),
   ]);
   const year = kpis.asOf.slice(0, 4);
+  const rankYear = pickYear(sp.year, years, Number(year));
+  const typeStats = await getTypeStats(CITY, cat, rankYear);
   const change = kpis.prevYtd > 0 ? kpis.ytd / kpis.prevYtd - 1 : null;
   const deptTotal = depts.reduce((s, d) => s + d.ytd, 0);
   const lastMonth = monthly.at(-1)?.month;
@@ -44,7 +45,7 @@ async function Overview({ searchParams }: { searchParams: SP }) {
           <h1 className="text-2xl font-semibold">Overview</h1>
           <p className="text-sm text-zinc-500">Data as of {fmtDate(kpis.asOf)} · updated daily</p>
         </div>
-        <CategoryFilter current={cat} />
+        <CategoryFilter current={cat} link={(c) => href("/", { category: c, year: sp.year ? rankYear : undefined })} />
       </div>
 
       {/* KPI tiles */}
@@ -90,8 +91,7 @@ async function Overview({ searchParams }: { searchParams: SP }) {
                   <td className="pr-3 text-right tabular-nums">{fmtInt(g.ytd)}</td>
                   <td className="text-right tabular-nums">
                     {g.prevYtd < MIN_PREV ? (
-                      <span className="rounded bg-sky-100 px-1.5 text-xs text-sky-800 dark:bg-sky-950 dark:text-sky-300"
-                        title={`Only ${g.prevYtd} last year: new or renamed type`}>new</span>
+                      <NewBadge prev={g.prevYtd} />
                     ) : (
                       <Change x={g.ytd / g.prevYtd - 1} />
                     )}
@@ -122,50 +122,10 @@ async function Overview({ searchParams }: { searchParams: SP }) {
           </ul>
         </Card>
       </div>
+
+      <TypeRankings stats={typeStats} year={rankYear} years={years.slice(0, YEAR_CHOICES)}
+        currentYear={Number(year)} minTimed={MIN_TIMED_CITY} where="citywide"
+        yearLink={(y) => href("/", { category: cat, year: y })} />
     </>
   );
-}
-
-function CategoryFilter({ current }: { current: CategoryId }) {
-  return (
-    <nav className="flex flex-wrap gap-1 text-sm" aria-label="Category">
-      {CATEGORIES.map((c) => (
-        <Link key={c.id} href={c.id === "complaint" ? "/" : `/?category=${c.id}`} scroll={false}
-          className={`rounded-full border px-3 py-1 ${c.id === current
-            ? "border-blue-600 bg-blue-600 text-white"
-            : "border-zinc-300 hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-900"}`}>
-          {c.label}
-        </Link>
-      ))}
-    </nav>
-  );
-}
-
-function Tile({ label, value, sub, warn }: { label: string; value: string; sub?: string; warn?: string }) {
-  return (
-    <div className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950">
-      <div className="text-sm text-zinc-500">{label}</div>
-      <div className="mt-1 flex items-baseline gap-2">
-        <span className="text-3xl font-semibold tabular-nums">{value}</span>
-        {warn && <span className="cursor-help text-amber-500" title={warn}>⚠</span>}
-      </div>
-      {sub && <div className="mt-1 text-xs text-zinc-500">{sub}</div>}
-    </div>
-  );
-}
-
-function Card({ title, note, className, children }:
-  { title: string; note?: string; className?: string; children: React.ReactNode }) {
-  return (
-    <section className={`rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950 ${className ?? ""}`}>
-      <h2 className="font-semibold">{title}</h2>
-      {note && <p className="mb-3 text-xs text-zinc-500">{note}</p>}
-      {children}
-    </section>
-  );
-}
-
-function Change({ x }: { x: number }) {
-  const color = x > 0.005 ? "text-red-600 dark:text-red-400" : x < -0.005 ? "text-green-600 dark:text-green-400" : "";
-  return <span className={color}>{fmtChange(x)}</span>;
 }

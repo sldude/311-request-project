@@ -3,15 +3,17 @@
 // imported, which keeps the browser download small (tree-shaking).
 import { useEffect, useRef } from "react";
 import * as echarts from "echarts/core";
-import { BarChart, LineChart } from "echarts/charts";
+import { BarChart, HeatmapChart, LineChart, ScatterChart } from "echarts/charts";
 import {
-  DataZoomComponent, GridComponent, LegendComponent, MarkAreaComponent, TooltipComponent,
+  DataZoomComponent, GridComponent, LegendComponent, MarkAreaComponent, MarkLineComponent,
+  TooltipComponent, VisualMapComponent,
 } from "echarts/components";
 import { CanvasRenderer } from "echarts/renderers";
 import type { EChartsCoreOption } from "echarts/core";
 
-echarts.use([BarChart, LineChart, GridComponent, LegendComponent, TooltipComponent,
-  DataZoomComponent, MarkAreaComponent, CanvasRenderer]);
+echarts.use([BarChart, HeatmapChart, LineChart, ScatterChart, GridComponent, LegendComponent,
+  TooltipComponent, DataZoomComponent, MarkAreaComponent, MarkLineComponent, VisualMapComponent,
+  CanvasRenderer]);
 
 type Props = { option: EChartsCoreOption; className?: string };
 

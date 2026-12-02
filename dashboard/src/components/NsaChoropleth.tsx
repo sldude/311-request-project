@@ -1,0 +1,100 @@
+"use client";
+// Citywide map: each neighborhood filled with the colour the server chose for it.
+// Hover shows the name and value; click opens the neighborhood's page.
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Popup, type GeoJSONSource, type Map as MlMap } from "maplibre-gl";
+import { createMap, loadNsaGeojson } from "@/components/maplibre";
+
+export type Shade = { color: string; label: string };
+type Props = {
+  shades: Record<number, Shade>; // nsa_id → fill colour + hover text
+  legend: { color: string; label: string }[];
+  legendTitle: string;
+  linkSuffix: string; // e.g. "?category=all", appended to /neighborhoods/<id>
+};
+
+const NO_DATA = "#d4d4d8";
+
+export default function NsaChoropleth({ shades, legend, legendTitle, linkSuffix }: Props) {
+  const el = useRef<HTMLDivElement>(null);
+  const map = useRef<MlMap | null>(null);
+  const latest = useRef({ shades, linkSuffix });
+  const [error, setError] = useState<string | null>(null);
+  const router = useRouter();
+
+  // Paint (or repaint) the neighborhoods with the current colours.
+  const paint = async () => {
+    const m = map.current;
+    if (!m) return;
+    const fc = await loadNsaGeojson();
+    const data = {
+      ...fc,
+      features: fc.features.map((f) => ({
+        ...f,
+        properties: {
+          ...f.properties,
+          color: latest.current.shades[f.id]?.color ?? NO_DATA,
+          label: latest.current.shades[f.id]?.label ?? "no data",
+        },
+      })),
+    };
+    const src = m.getSource("nsa") as GeoJSONSource | undefined;
+    if (src) { src.setData(data as GeoJSON.FeatureCollection); return; }
+    m.addSource("nsa", { type: "geojson", data: data as GeoJSON.FeatureCollection });
+    m.addLayer({ id: "nsa-fill", type: "fill", source: "nsa",
+      paint: { "fill-color": ["get", "color"], "fill-opacity": 0.75 } });
+    m.addLayer({ id: "nsa-line", type: "line", source: "nsa",
+      paint: { "line-color": "#ffffff", "line-width": 0.6 } });
+  };
+
+  useEffect(() => {
+    const m = createMap(el.current!);
+    map.current = m;
+    const popup = new Popup({ closeButton: false, closeOnClick: false });
+    m.on("load", () => { paint().catch((e) => setError(String(e))); });
+    m.on("mousemove", "nsa-fill", (e) => {
+      const f = e.features?.[0];
+      if (!f) return;
+      m.getCanvas().style.cursor = "pointer";
+      popup.setLngLat(e.lngLat)
+        .setHTML(`<strong>${escapeHtml(f.properties.name)}</strong><br>${escapeHtml(f.properties.label)}`)
+        .addTo(m);
+    });
+    m.on("mouseleave", "nsa-fill", () => { m.getCanvas().style.cursor = ""; popup.remove(); });
+    m.on("click", "nsa-fill", (e) => {
+      const id = e.features?.[0]?.properties.nsa_id;
+      if (id) router.push(`/neighborhoods/${id}${latest.current.linkSuffix}`);
+    });
+    return () => { m.remove(); map.current = null; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- create the map once
+  }, []);
+
+  // New metric or category: recolour without rebuilding the map.
+  useEffect(() => {
+    latest.current = { shades, linkSuffix };
+    if (map.current?.getSource("nsa")) paint().catch((e) => setError(String(e)));
+  }, [shades, linkSuffix]);
+
+  return (
+    <div className="relative">
+      <div ref={el} className="h-[34rem] w-full overflow-hidden rounded" />
+      <div className="absolute bottom-3 left-3 rounded bg-white/90 p-2 text-xs text-zinc-800 shadow">
+        <div className="mb-1 font-semibold">{legendTitle}</div>
+        {legend.map((l) => (
+          <div key={l.label} className="flex items-center gap-2">
+            <span className="inline-block h-3 w-4 rounded-sm" style={{ background: l.color }} />{l.label}
+          </div>
+        ))}
+        <div className="flex items-center gap-2">
+          <span className="inline-block h-3 w-4 rounded-sm" style={{ background: NO_DATA }} />not shown
+        </div>
+      </div>
+      {error && <p className="mt-2 text-sm text-red-600">Map error: {error}</p>}
+    </div>
+  );
+}
+
+export function escapeHtml(s: unknown): string {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+}

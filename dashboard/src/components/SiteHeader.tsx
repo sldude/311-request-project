@@ -3,7 +3,7 @@ import Link from "next/link";
 // Pages not built yet are shown greyed out so the planned layout is visible.
 const NAV = [
   { href: "/", label: "Overview", ready: true },
-  { href: "/neighborhoods", label: "Neighborhoods", ready: false },
+  { href: "/neighborhoods", label: "Neighborhoods", ready: true },
   { href: "/performance", label: "Performance", ready: false },
   { href: "/equity", label: "Equity", ready: false },
   { href: "/search", label: "Search", ready: false },

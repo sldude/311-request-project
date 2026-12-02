@@ -14,7 +14,8 @@ requests without a location, which never belong to a neighborhood):
   mv_ytd_yoy           neighborhood/city x type: Jan 1 - as_of this year vs same window last year
   mv_weekday_hour      neighborhood/city x year x weekday x hour (Baltimore local time)
   mv_repeat_addresses  cleaned address x neighborhood x year, addresses with 3+ requests
-  mv_close_time_stats  exact median / p90 / mean close time by type (city) and by neighborhood
+  mv_close_time_stats  exact median / p90 / mean close time by year for: city x type,
+                       neighborhood x type, neighborhood (all types), city (all types)
 
 Rules applied everywhere:
   - deleted requests (is_deleted) are excluded
@@ -245,7 +246,8 @@ GROUP BY 1, 2, 3
 HAVING count(*) >= {REPEAT_MIN}""",
         ["street_key", "nsa_id", "year"], ["nsa_id, year, n DESC", "year, n DESC"]),
 
-    # Grouping sets: type x year (city), neighborhood x year (all types), year (city, all types).
+    # Grouping sets: type x year (city), neighborhood x type x year (added 2026-12-02 for the
+    # neighborhood pages' fastest/slowest tables), neighborhood x year (all types), year (city, all types).
     # Medians stay exact after the split: each created year lies entirely in one part.
     "mv_close_time_stats": View(lambda p: f"""
 SELECT {CITY_NSA},
@@ -257,7 +259,7 @@ SELECT {CITY_NSA},
        avg(close_hrs) AS mean_hrs
 FROM (SELECT nsa_id, sr_type, extract(year FROM created_local)::smallint AS year, close_hrs
       FROM {base(True, p)} WHERE close_hrs IS NOT NULL) t
-GROUP BY GROUPING SETS ((sr_type, year), (nsa_id, year), (year))
+GROUP BY GROUPING SETS ((sr_type, year), (nsa_id, sr_type, year), (nsa_id, year), (year))
 HAVING {CITY_HAVING}""",
         ["nsa_id", "sr_type", "year"], []),
 }
