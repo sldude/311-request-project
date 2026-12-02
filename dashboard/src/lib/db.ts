@@ -1,0 +1,42 @@
+// Database access for the dashboard. Server-only: importing this from a
+// Client Component is a build error, so credentials never reach the browser.
+import "server-only";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { Pool, type QueryResultRow } from "pg";
+
+function env(name: string): string {
+  const v = process.env[name];
+  if (!v) throw new Error(`Missing ${name} (see dashboard/.env.example)`);
+  return v;
+}
+
+// AWS's certificate bundle for RDS in us-east-2: lets us check we're really
+// talking to our RDS instance, not just that the connection is encrypted.
+const RDS_CA = readFileSync(path.join(process.cwd(), "certs", "rds-us-east-2-bundle.crt"), "utf8");
+
+function makePool(): Pool {
+  return new Pool({
+    host: env("DB_HOST"),
+    port: Number(process.env.DB_PORT ?? 5432),
+    database: env("DB_NAME"),
+    user: env("DB_USER"), // dashboard_ro: SELECT only
+    password: env("DB_PASSWORD"),
+    ssl: { ca: RDS_CA, rejectUnauthorized: true },
+    max: 2, // t4g.micro has few connections to spare
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 10_000,
+    statement_timeout: 10_000, // Postgres cancels any query running > 10 s
+    application_name: "311-dashboard",
+  });
+}
+
+// Keep one pool across dev-server hot reloads (otherwise each edit opens new connections).
+const g = globalThis as unknown as { __dbPool?: Pool };
+const pool = g.__dbPool ?? (g.__dbPool = makePool());
+
+/** Run a parameterized query ($1, $2, ...) and return its rows. */
+export async function query<T extends QueryResultRow>(sql: string, params: unknown[] = []): Promise<T[]> {
+  const res = await pool.query<T>(sql, params);
+  return res.rows;
+}
