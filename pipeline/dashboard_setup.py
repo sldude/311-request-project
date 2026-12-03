@@ -16,6 +16,8 @@ requests without a location, which never belong to a neighborhood):
   mv_repeat_addresses  cleaned address x neighborhood x year, addresses with 3+ requests
   mv_close_time_stats  exact median / p90 / mean close time by year for: city x type,
                        neighborhood x type, neighborhood (all types), city (all types)
+  mv_addresses         cleaned address (street_key): request count, open count, last request,
+                       sample address, usual neighborhood; trigram-indexed for Search suggestions
 
 Rules applied everywhere:
   - deleted requests (is_deleted) are excluded
@@ -34,6 +36,8 @@ Also (admin setup only):
                        type_group = one name for request types that were renamed over the years
                        (counts are additive, so the dashboard can sum views by group)
   requests_map_idx     index for the dashboard's live map-point query
+  *_street_key_created_idx  (street_key, created_date) indexes: requests at one address (Search)
+  *_type_created_idx   (sr_type, created_date) indexes for the Search page's type search
 
 History / current split (added 2026-12-01 after a full refresh of all 13M rows
 ran the 1 GB db.t4g.micro out of memory and RDS restarted it):
@@ -165,7 +169,7 @@ CITY_HAVING = "(grouping(nsa_id) = 1 OR nsa_id IS NOT NULL)"
 class View(NamedTuple):
     sql: Callable[[str | None], str]
     unique: list[str]
-    extra: list[str]
+    extra: list[str]  # btree column lists, or a full "USING gin (...)" clause
     split: bool = True
 
 
@@ -262,6 +266,25 @@ FROM (SELECT nsa_id, sr_type, extract(year FROM created_local)::smallint AS year
 GROUP BY GROUPING SETS ((sr_type, year), (nsa_id, sr_type, year), (nsa_id, year), (year))
 HAVING {CITY_HAVING}""",
         ["nsa_id", "sr_type", "year"], []),
+
+    # Address list for the Search page's suggestion step: typing "charles st" searches
+    # these ~few hundred thousand addresses (trigram index), not 13M requests; the
+    # user then picks one address and only its requests are read. Includes requests
+    # without a location (nsa_id NULL there). A key can be in both parts: SUM n.
+    "mv_addresses": View(lambda p: f"""
+SELECT street_key,
+       count(*) AS n,
+       count(*) FILTER (WHERE sr_status IS NULL OR sr_status NOT LIKE 'Closed%') AS n_open,
+       max(created_date) AS last_created,
+       mode() WITHIN GROUP (ORDER BY address) AS sample_address,
+       mode() WITHIN GROUP (ORDER BY nsa_id) AS nsa_id   -- most common neighborhood (NULLs ignored)
+FROM (SELECT street_key, address, sr_status, created_date, nsa_id FROM requests
+      WHERE NOT is_deleted AND created_date IS NOT NULL AND street_key <> ''{part_filter(p)}
+      UNION ALL
+      SELECT street_key, address, sr_status, created_date, NULL::smallint FROM requests_no_location
+      WHERE NOT is_deleted AND created_date IS NOT NULL AND street_key <> ''{part_filter(p)}) a
+GROUP BY street_key""",
+        ["street_key"], ["USING gin (street_key gin_trgm_ops)"]),
 }
 
 
@@ -274,7 +297,25 @@ BASE_INDEXES = [
     # Lets the daily refresh of the _cur parts and mv_ytd_yoy read only recent
     # no-location rows instead of scanning all 2.26M.
     "CREATE INDEX IF NOT EXISTS requests_no_location_created_idx ON requests_no_location (created_date)",
+    # Address search (Search page), step 2: all requests at ONE chosen address, newest
+    # first. (Step 1, matching typed text, uses the trigram index on mv_addresses.)
+    # street_key is the cleaned address (upper case, AVENUE -> AVE, ...). Built
+    # CONCURRENTLY so the daily update can keep writing.
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS requests_street_key_created_idx"
+    " ON requests (street_key, created_date, service_request_num) WHERE NOT is_deleted",
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS requests_no_location_street_key_created_idx"
+    " ON requests_no_location (street_key, created_date, service_request_num) WHERE NOT is_deleted",
+    # Search by request type, newest first: reads the newest rows of one type
+    # straight from the index (the plain sr_type index would fetch and sort them all).
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS requests_type_created_idx"
+    " ON requests (sr_type, created_date, service_request_num) WHERE NOT is_deleted",
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS requests_no_location_type_created_idx"
+    " ON requests_no_location (sr_type, created_date, service_request_num) WHERE NOT is_deleted",
 ]
+
+# Indexes from earlier versions that nothing uses any more; dropped to free space.
+# (2026-12-03: address text search moved from the request tables to mv_addresses.)
+OBSOLETE_INDEXES = ["requests_street_key_trgm_idx", "requests_no_location_street_key_trgm_idx"]
 
 # sr_type -> category / type_group lookup, edited by hand in reference/sr_type_categories.csv.
 CATEGORY_CSV = ROOT / "reference" / "sr_type_categories.csv"
@@ -362,7 +403,8 @@ def create_part(con: psycopg.Connection, name: str, obj: str, kind: str, part: s
     # A unique index is required for REFRESH ... CONCURRENTLY (readers keep the old data meanwhile).
     con.execute(f"CREATE UNIQUE INDEX {obj}_key ON {obj} ({', '.join(v.unique)})")
     for i, cols in enumerate(v.extra, 1):
-        con.execute(f"CREATE INDEX {obj}_idx{i} ON {obj} ({cols})")
+        on = cols if cols.startswith("USING ") else f"({cols})"
+        con.execute(f"CREATE INDEX {obj}_idx{i} ON {obj} {on}")
     con.execute(f"ANALYZE {obj}")
     set_owner_and_grant(con, obj, kind, definition_tag(select), owner, ro_user)
     rows = con.execute(f"SELECT count(*) FROM {obj}").fetchone()[0]
@@ -433,11 +475,25 @@ def setup(rebuild: list[str]) -> None:
 
         load_categories(con, ro_user)
 
+        con.execute("CREATE EXTENSION IF NOT EXISTS pg_trgm")
+        # A CONCURRENTLY build that fails leaves an INVALID index behind, which
+        # "IF NOT EXISTS" would then skip forever: drop those so they are rebuilt.
+        for (bad,) in con.execute(
+                "SELECT c.relname FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid"
+                " WHERE NOT i.indisvalid AND c.relname = ANY(%s)",
+                ([s.split(" ON ")[0].split()[-1] for s in BASE_INDEXES],)).fetchall():
+            con.execute(sql.SQL("DROP INDEX CONCURRENTLY {}").format(sql.Identifier(bad)))
+            print(f"index       : dropped invalid {bad} (failed earlier build)")
+
         con.execute("SET maintenance_work_mem = '256MB'")
         for stmt in BASE_INDEXES:
             s = time.time()
             con.execute(stmt)
             print(f"index       : {stmt.split(' ON ')[0].split()[-1]} ready ({time.time() - s:.1f}s)")
+        for old in OBSOLETE_INDEXES:
+            if con.execute("SELECT to_regclass(%s)", (old,)).fetchone()[0]:
+                con.execute(sql.SQL("DROP INDEX CONCURRENTLY {}").format(sql.Identifier(old)))
+                print(f"index       : dropped obsolete {old}")
 
         print(f"views       : history = created before {CURRENT_FROM}, current = on/after")
         t0 = time.time()
@@ -485,6 +541,10 @@ def verify() -> None:
          f"SELECT count(*) FROM {base(True)} WHERE close_hrs IS NOT NULL",
          ["SELECT sum(n_timed) FROM mv_city_monthly",
           f"SELECT sum(n_timed) FROM mv_close_time_stats WHERE nsa_id = {CITY} AND sr_type = '(all)'"]),
+        ("requests with a cleaned address",
+         "SELECT (SELECT count(*) FROM requests WHERE NOT is_deleted AND street_key <> '')"
+         " + (SELECT count(*) FROM requests_no_location WHERE NOT is_deleted AND street_key <> '')",
+         ["SELECT sum(n) FROM mv_addresses"]),
     ]
     bucket_sum = " + ".join(b for b, _, _ in BUCKETS)
     ok = True

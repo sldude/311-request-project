@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import NsaDemographics from "@/components/NsaDemographics";
 import PointsMap from "@/components/PointsMap";
 import TrendChart from "@/components/TrendChart";
 import TypeRankings from "@/components/TypeRankings";
@@ -14,7 +15,7 @@ import { fmtRate } from "@/lib/choropleth";
 import { fmtChange, fmtDate, fmtInt, fmtPct } from "@/lib/format";
 import {
   MIN_POPULATION, MIN_SPEED_TIMED, POINT_LIMIT, getAsOf, getNsaInfo, getNsaMonthly, getNsaPoints, getNsaRanking,
-  getNsaPeriodCounts, getNsaRepeatAddresses, getNsaTypes, getNsaWeekdayHour, getNsaYearSummary,
+  getNsaDemographics, getNsaPeriodCounts, getNsaRepeatAddresses, getNsaTypes, getNsaWeekdayHour, getNsaYearSummary,
 } from "@/lib/neighborhood-data";
 import { YEAR_CHOICES, getTypeStats, getYears, pickYear } from "@/lib/type-ranking-data";
 
@@ -55,10 +56,10 @@ async function Neighborhood({ params, searchParams }: { params: Params; searchPa
   const rankYear = pickYear(sp.year, years, year);
   const yearParam = first(sp.year) ? rankYear : undefined; // keep ?year= only if the user chose one
 
-  const [ranking, monthly, types, heat, repeats, points, typeStats, yearSummary, periodCounts] = await Promise.all([
+  const [ranking, monthly, types, heat, repeats, points, typeStats, yearSummary, periodCounts, demographics] = await Promise.all([
     getNsaRanking(cat, null), getNsaMonthly(id, cat), getNsaTypes(id, cat, 500), getNsaWeekdayHour(id, year),
     getNsaRepeatAddresses(id, year, 50), getNsaPoints(id, cat, type, days, asOf), getTypeStats(id, cat, rankYear),
-    getNsaYearSummary(cat, rankYear), getNsaPeriodCounts(id, cat, asOf),
+    getNsaYearSummary(cat, rankYear), getNsaPeriodCounts(id, cat, asOf), getNsaDemographics(id),
   ]);
 
   // Map dropdown: counts (and how many still open) for the selected period, busiest first.
@@ -185,6 +186,9 @@ async function Neighborhood({ params, searchParams }: { params: Params; searchPa
           </div>
         </Card>
       </div>
+
+      {/* Who lives here: demographics next to Baltimore-wide figures. */}
+      {demographics && <NsaDemographics nsa={demographics.nsa} city={demographics.city} />}
 
       {/* When: monthly trend. */}
       <Card title={`Monthly ${info.noun} by department`}

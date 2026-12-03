@@ -109,6 +109,52 @@ export async function getNsaInfo(id: number): Promise<NsaInfo | undefined> {
   return r;
 }
 
+// Raw counts from the neighborhoods table for the "Who lives here" section.
+// Source year of these figures is unknown (don't call them "2020 Census").
+export type DemoCounts = {
+  population: number; medAge: number | null;
+  black: number; white: number; asian: number; other: number; hispanic: number;
+  ages: number[]; // under 18, 18–24, 25–34, 35–44, 45–54, 55–64, 65–74, 75+
+  units: number; vacant: number; occupied: number; renters: number; owners: number;
+  households: number; withKids: number; alone: number;
+};
+export const AGE_BAND_LABELS = ["Under 18", "18–24", "25–34", "35–44", "45–54", "55–64", "65–74", "75+"];
+
+const DEMO_COLS = (agg: (c: string) => string) => `
+  ${agg("population")} AS population,
+  ${agg("blk_afam")} AS black, ${agg("white")} AS white, ${agg("asian")} AS asian,
+  ${agg("amind_akna + nathaw_pac + other_race + twoormore")} AS other, ${agg("hisp_lat")} AS hispanic,
+  ARRAY[${agg("age_u5 + age_5_9 + age_10_14 + age_15_17")}, ${agg("age_18_21 + age_22_24")},
+        ${agg("age_25_29 + age_30_34")}, ${agg("age_35_39 + age_40_44")}, ${agg("age_45_49 + age_50_54")},
+        ${agg("age_55_59 + age_60_64")}, ${agg("age_65_69 + age_70_74")}, ${agg("age_75_79 + age_80_84 + age_85up")}] AS ages,
+  ${agg("total_units")} AS units, ${agg("occ_vacant")} AS vacant, ${agg("occ_occupied")} AS occupied,
+  ${agg("tenure_renter")} AS renters, ${agg("tenure_owner")} AS owners,
+  ${agg("hh_total")} AS households, ${agg("hh18_with18")} AS "withKids", ${agg("hh_nonfamilyalone")} AS alone`;
+
+/** One neighborhood's demographic counts, and the same summed over all neighborhoods (Baltimore). */
+export async function getNsaDemographics(id: number): Promise<{ nsa: DemoCounts; city: DemoCounts } | undefined> {
+  "use cache";
+  cacheLife("days");
+  const [nsa] = await query<DemoCounts>(
+    `SELECT ${DEMO_COLS((c) => `coalesce(${c}, 0)::int`)}, med_age::float8 AS "medAge"
+     FROM neighborhoods WHERE nsa_id = $1`, [id]);
+  const [city] = await query<DemoCounts>(
+    `SELECT ${DEMO_COLS((c) => `coalesce(sum(${c}), 0)::int`)}, NULL::float8 AS "medAge" FROM neighborhoods`);
+  return nsa && city ? { nsa, city } : undefined;
+}
+
+/** Median age estimated from age-band counts (for citywide, where no median is stored). */
+export function medianFromBands(ages: number[]): number | null {
+  const edges = [0, 18, 25, 35, 45, 55, 65, 75, 95];
+  const total = ages.reduce((s, x) => s + x, 0);
+  let cum = 0;
+  for (let i = 0; i < ages.length; i++) {
+    if (ages[i] > 0 && cum + ages[i] >= total / 2) return edges[i] + ((total / 2 - cum) / ages[i]) * (edges[i + 1] - edges[i]);
+    cum += ages[i];
+  }
+  return null;
+}
+
 /** Monthly counts by department for one neighborhood (complete months only). */
 export async function getNsaMonthly(id: number, cat: CategoryId) {
   "use cache";
