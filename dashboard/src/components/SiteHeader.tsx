@@ -7,7 +7,7 @@ const NAV = [
   { href: "/performance", label: "Performance", ready: true },
   { href: "/equity", label: "Equity", ready: true },
   { href: "/search", label: "Search", ready: true },
-  { href: "/about", label: "About the data", ready: false },
+  { href: "/about", label: "About the data", ready: true },
 ];
 
 export default function SiteHeader() {
