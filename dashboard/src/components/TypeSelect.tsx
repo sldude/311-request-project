@@ -11,15 +11,18 @@ type Props = {
   allLabel: string; // first option, e.g. "All complaints (1,234)"
   baseParams: Record<string, string>; // other URL values to keep (category, metric, days…)
   path: string;
+  param?: string; // URL key to set (default "type"; the Performance page uses "dept")
+  label?: string; // text before the dropdown (default "Request type")
 };
 
-export default function TypeSelect({ options, current, allLabel, baseParams, path }: Props) {
+export default function TypeSelect({ options, current, allLabel, baseParams, path,
+  param = "type", label = "Request type" }: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 
   const go = (type: string) => {
     const qs = new URLSearchParams(baseParams);
-    if (type) qs.set("type", type);
+    if (type) qs.set(param, type);
     const s = qs.toString();
     startTransition(() => router.push(s ? `${path}?${s}` : path, { scroll: false }));
   };
@@ -27,7 +30,7 @@ export default function TypeSelect({ options, current, allLabel, baseParams, pat
   const fmt = (x: number) => x.toLocaleString("en-US");
   return (
     <label className="flex items-center gap-2 text-sm">
-      <span className="text-zinc-500">Request type</span>
+      <span className="text-zinc-500">{label}</span>
       <select value={current ?? ""} onChange={(e) => go(e.target.value)}
         className="max-w-xs rounded border border-zinc-300 bg-white px-2 py-1 dark:border-zinc-700 dark:bg-zinc-900">
         <option value="">{allLabel}</option>

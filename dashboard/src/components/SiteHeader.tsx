@@ -4,7 +4,7 @@ import Link from "next/link";
 const NAV = [
   { href: "/", label: "Overview", ready: true },
   { href: "/neighborhoods", label: "Neighborhoods", ready: true },
-  { href: "/performance", label: "Performance", ready: false },
+  { href: "/performance", label: "Performance", ready: true },
   { href: "/equity", label: "Equity", ready: false },
   { href: "/search", label: "Search", ready: false },
   { href: "/about", label: "About the data", ready: false },
