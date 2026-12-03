@@ -3,7 +3,7 @@
 // Hover shows the name and value; click opens the neighborhood's page.
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Popup, type GeoJSONSource, type Map as MlMap } from "maplibre-gl";
+import { Popup, type FilterSpecification, type GeoJSONSource, type Map as MlMap } from "maplibre-gl";
 import { createMap, loadNsaGeojson } from "@/components/maplibre";
 
 export type Shade = { color: string; label: string };
@@ -12,14 +12,20 @@ type Props = {
   legend: { color: string; label: string }[];
   legendTitle: string;
   linkSuffix: string; // e.g. "?category=all", appended to /neighborhoods/<id>
+  // Optional linking between maps (Equity page): outline this neighborhood, and
+  // report which neighborhood the mouse is over (null when it leaves).
+  highlight?: number | null;
+  onHover?: (id: number | null) => void;
+  heightClass?: string; // default "h-[34rem]"
 };
 
 const NO_DATA = "#d4d4d8";
+const hlFilter = (id: number | null | undefined): FilterSpecification => ["==", ["get", "nsa_id"], id ?? -1];
 
-export default function NsaChoropleth({ shades, legend, legendTitle, linkSuffix }: Props) {
+export default function NsaChoropleth({ shades, legend, legendTitle, linkSuffix, highlight, onHover, heightClass }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MlMap | null>(null);
-  const latest = useRef({ shades, linkSuffix });
+  const latest = useRef({ shades, linkSuffix, highlight, onHover });
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
 
@@ -46,6 +52,8 @@ export default function NsaChoropleth({ shades, legend, legendTitle, linkSuffix 
       paint: { "fill-color": ["get", "color"], "fill-opacity": 0.75 } });
     m.addLayer({ id: "nsa-line", type: "line", source: "nsa",
       paint: { "line-color": "#ffffff", "line-width": 0.6 } });
+    m.addLayer({ id: "nsa-hl", type: "line", source: "nsa", filter: hlFilter(latest.current.highlight),
+      paint: { "line-color": "#18181b", "line-width": 2.5 } });
   };
 
   useEffect(() => {
@@ -57,11 +65,14 @@ export default function NsaChoropleth({ shades, legend, legendTitle, linkSuffix 
       const f = e.features?.[0];
       if (!f) return;
       m.getCanvas().style.cursor = "pointer";
+      latest.current.onHover?.(Number(f.properties.nsa_id));
       popup.setLngLat(e.lngLat)
         .setHTML(`<strong>${escapeHtml(f.properties.name)}</strong><br>${escapeHtml(f.properties.label)}`)
         .addTo(m);
     });
-    m.on("mouseleave", "nsa-fill", () => { m.getCanvas().style.cursor = ""; popup.remove(); });
+    m.on("mouseleave", "nsa-fill", () => {
+      m.getCanvas().style.cursor = ""; popup.remove(); latest.current.onHover?.(null);
+    });
     m.on("click", "nsa-fill", (e) => {
       const id = e.features?.[0]?.properties.nsa_id;
       if (id) router.push(`/neighborhoods/${id}${latest.current.linkSuffix}`);
@@ -72,13 +83,20 @@ export default function NsaChoropleth({ shades, legend, legendTitle, linkSuffix 
 
   // New metric or category: recolour without rebuilding the map.
   useEffect(() => {
-    latest.current = { shades, linkSuffix };
+    latest.current = { ...latest.current, shades, linkSuffix };
     if (map.current?.getSource("nsa")) paint().catch((e) => setError(String(e)));
   }, [shades, linkSuffix]);
 
+  // Linked highlight: just move the outline filter.
+  useEffect(() => {
+    latest.current.highlight = highlight;
+    latest.current.onHover = onHover;
+    if (map.current?.getLayer("nsa-hl")) map.current.setFilter("nsa-hl", hlFilter(highlight));
+  }, [highlight, onHover]);
+
   return (
     <div className="relative">
-      <div ref={el} className="h-[34rem] w-full overflow-hidden rounded" />
+      <div ref={el} className={`${heightClass ?? "h-[34rem]"} w-full overflow-hidden rounded`} />
       <div className="absolute bottom-3 left-3 rounded bg-white/90 p-2 text-xs text-zinc-800 shadow">
         <div className="mb-1 font-semibold">{legendTitle}</div>
         {legend.map((l) => (
