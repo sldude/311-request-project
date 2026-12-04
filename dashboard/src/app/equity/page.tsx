@@ -4,30 +4,17 @@
 // URL: ?category= ?year= (default last full year) ?type=<type group> ?x=<demographic> ?y=<outcome>
 import { Suspense } from "react";
 import LinkedMaps, { type MapSide } from "@/components/LinkedMaps";
-import type { Shade } from "@/components/NsaChoropleth";
 import TypeSelect from "@/components/TypeSelect";
 import { Card, CategoryFilter, Pills, href } from "@/components/ui";
 import { categoryInfo, parseCategory } from "@/lib/categories";
-import { shade, type Legend, type MetricId } from "@/lib/choropleth";
-import {
-  DEMOGRAPHICS, OUTCOMES, RACE_GROUPS, getDemographics, largestGroup, nsaOutcome, parseDemo, parseOutcome,
-  raceBreakdown, shown, type DemoId, type NsaDemo, type OutcomeId,
-} from "@/lib/equity-data";
+import { DEMOGRAPHICS, OUTCOMES, getDemographics, parseDemo, parseOutcome } from "@/lib/equity-data";
 import { fmtDate, fmtInt } from "@/lib/format";
+import { demographicShades, outcomeShades } from "@/lib/map-shades";
 import { MIN_POPULATION, getAsOf, getNsaYearSummary, getTypeGroupOptions } from "@/lib/neighborhood-data";
 import { YEAR_CHOICES, getYears, pickYear } from "@/lib/type-ranking-data";
 
 type SP = Promise<Record<string, string | string[] | undefined>>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-
-const pct = (x: number) => `${Math.round(x * 100)}%`;
-
-// Outcome → colour scheme on the right map (same scales as the Neighborhoods map).
-const OUTCOME_SCALE: Record<OutcomeId, MetricId> = { rate: "rate", speed: "speed", week: "closed", open: "open" };
-const fmtOutcome = (o: OutcomeId, x: number) =>
-  o === "rate" ? `${x.toLocaleString("en-US", { maximumFractionDigits: x < 10 ? 1 : 0 })} per 1,000 residents`
-    : o === "speed" ? (x >= 0 ? `${pct(x)} slower than city` : `${pct(-x)} faster than city`)
-    : pct(x);
 
 export default function EquityPage({ searchParams }: { searchParams: SP }) {
   return (
@@ -37,38 +24,6 @@ export default function EquityPage({ searchParams }: { searchParams: SP }) {
       </Suspense>
     </main>
   );
-}
-
-/** Left map: colours + legend for the chosen demographic. */
-function demographicSide(demo: DemoId, rows: NsaDemo[]): { shades: Record<number, Shade>; legend: Legend } {
-  const shades: Record<number, Shade> = {};
-  const kept = rows.filter((r) => shown(r.population));
-
-  if (demo === "race") {
-    // Full colour = that group is a majority (50%+); light = largest group but under 50%.
-    const used = new Set<string>();
-    for (const r of kept) {
-      const g = largestGroup(r);
-      if (!g) continue;
-      const majority = g.share >= 0.5;
-      used.add(`${g.group.id}:${majority}`);
-      shades[r.nsaId] = { color: majority ? g.group.color : g.group.tint, label: raceBreakdown(r) };
-    }
-    const legend = RACE_GROUPS.flatMap((g) => [
-      ...(used.has(`${g.id}:true`) ? [{ color: g.color, label: `${g.label}, majority` }] : []),
-      ...(used.has(`${g.id}:false`) ? [{ color: g.tint, label: `${g.label}, largest group (< 50%)` }] : []),
-    ]);
-    return { shades, legend };
-  }
-
-  const years = demo === "med_age";
-  const fmt = (x: number) => (years ? `${x.toFixed(0)} yrs` : pct(x));
-  const values = new Map(kept.map((r) => [r.nsaId, r[demo]]));
-  const { colors, legend } = shade(values, "population", fmt);
-  for (const [id, x] of values) {
-    if (x !== null && colors.has(id)) shades[id] = { color: colors.get(id)!, label: fmt(x) };
-  }
-  return { shades, legend };
 }
 
 async function Equity({ searchParams }: { searchParams: SP }) {
@@ -95,17 +50,11 @@ async function Equity({ searchParams }: { searchParams: SP }) {
 
   // Left map
   const demoLabel = DEMOGRAPHICS.find((d) => d.id === demo)!.label;
-  const left = demographicSide(demo, demoRows);
+  const left = demographicShades(demo, demoRows);
 
   // Right map
   const outcomeLabel = OUTCOMES.find((o) => o.id === outcome)!.label;
-  const values = new Map(rows.map((r) => [r.nsaId, nsaOutcome(r, outcome, type !== null)]));
-  const { colors, legend } = shade(values, OUTCOME_SCALE[outcome],
-    (x) => (outcome === "rate" ? x.toLocaleString("en-US", { maximumFractionDigits: x < 10 ? 1 : 0 }) : pct(x)));
-  const rightShades: Record<number, Shade> = {};
-  for (const [id, x] of values) {
-    if (x !== null && colors.has(id)) rightShades[id] = { color: colors.get(id)!, label: fmtOutcome(outcome, x) };
-  }
+  const { shades: rightShades, legend } = outcomeShades(outcome, rows, type !== null);
 
   const leftSide: MapSide = {
     title: "Who lives here",

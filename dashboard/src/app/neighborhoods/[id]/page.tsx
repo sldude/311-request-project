@@ -57,7 +57,7 @@ async function Neighborhood({ params, searchParams }: { params: Params; searchPa
   const yearParam = first(sp.year) ? rankYear : undefined; // keep ?year= only if the user chose one
 
   const [ranking, monthly, types, heat, repeats, points, typeStats, yearSummary, periodCounts, demographics] = await Promise.all([
-    getNsaRanking(cat, null), getNsaMonthly(id, cat), getNsaTypes(id, cat, 500), getNsaWeekdayHour(id, year),
+    getNsaRanking(cat, null), getNsaMonthly(id, cat, asOf), getNsaTypes(id, cat, 500), getNsaWeekdayHour(id, year),
     getNsaRepeatAddresses(id, year, 50), getNsaPoints(id, cat, type, days, asOf), getTypeStats(id, cat, rankYear),
     getNsaYearSummary(cat, rankYear), getNsaPeriodCounts(id, cat, asOf), getNsaDemographics(id),
   ]);
@@ -104,7 +104,11 @@ async function Neighborhood({ params, searchParams }: { params: Params; searchPa
           <Link href={href("/neighborhoods", { category: cat })} className="text-sm text-blue-700 hover:underline dark:text-blue-400">
             ← All neighborhoods
           </Link>
-          <h1 className="text-2xl font-semibold">{nsa.name}</h1>
+          <h1 className="flex flex-wrap items-baseline gap-x-3 text-2xl font-semibold">
+            {nsa.name}
+            <Link href={href("/compare", { ids: id, category: cat })}
+              className="text-sm font-normal text-blue-700 hover:underline dark:text-blue-400">Compare with other neighborhoods →</Link>
+          </h1>
           <p className="text-sm text-zinc-500">
             {nsa.population === null ? "Population unknown" : `${fmtInt(nsa.population)} residents`}
             {nsa.units ? ` · ${fmtInt(nsa.units)} housing units` : ""}

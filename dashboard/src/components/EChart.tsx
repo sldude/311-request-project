@@ -8,12 +8,13 @@ import {
   DataZoomComponent, GridComponent, LegendComponent, MarkAreaComponent, MarkLineComponent,
   TooltipComponent, VisualMapComponent,
 } from "echarts/components";
+import { LabelLayout } from "echarts/features";
 import { CanvasRenderer } from "echarts/renderers";
 import type { EChartsCoreOption } from "echarts/core";
 
 echarts.use([BarChart, HeatmapChart, LineChart, ScatterChart, GridComponent, LegendComponent,
   TooltipComponent, DataZoomComponent, MarkAreaComponent, MarkLineComponent, VisualMapComponent,
-  CanvasRenderer]);
+  LabelLayout, CanvasRenderer]); // LabelLayout: keeps line-end labels from overlapping (Compare trend)
 
 type Props = { option: EChartsCoreOption; className?: string };
 

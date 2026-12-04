@@ -155,17 +155,22 @@ export function medianFromBands(ages: number[]): number | null {
   return null;
 }
 
-/** Monthly counts by department for one neighborhood (complete months only). */
-export async function getNsaMonthly(id: number, cat: CategoryId) {
+/**
+ * Monthly counts by department for one neighborhood (complete months only).
+ * asOf is passed in as a value, not looked up inside the query: with a subquery
+ * Postgres doesn't know the cutoff when planning and reads the history table by
+ * month, filtering out ~640k rows (about 10× slower).
+ */
+export async function getNsaMonthly(id: number, cat: CategoryId, asOf: string) {
   "use cache";
   cacheLife("hours");
   return query<{ month: string; dept: string; n: number }>(
     `SELECT to_char(month, 'YYYY-MM') AS month, coalesce(c.department, 'Unassigned') AS dept, sum(n)::int AS n
      FROM mv_nsa_monthly ${CAT_JOIN}
      WHERE nsa_id = $2 AND ${CAT_WHERE}
-       AND month < date_trunc('month', (SELECT max(as_of) FROM mv_ytd_yoy) + 1)
+       AND month < date_trunc('month', $3::date + 1)
      GROUP BY 1, 2 ORDER BY 1`,
-    [cat, id],
+    [cat, id, asOf],
   );
 }
 

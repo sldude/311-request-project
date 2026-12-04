@@ -17,15 +17,21 @@ type Props = {
   highlight?: number | null;
   onHover?: (id: number | null) => void;
   heightClass?: string; // default "h-[34rem]"
+  // Compare page: clicking calls this instead of opening the neighborhood page,
+  // and the "not shown" legend entry is left out (every neighborhood is coloured).
+  onSelect?: (id: number) => void;
+  hideNoData?: boolean;
+  outlines?: Record<number, string>; // nsa_id → colour of a thick border (Compare page's picked neighborhoods)
 };
 
 const NO_DATA = "#d4d4d8";
 const hlFilter = (id: number | null | undefined): FilterSpecification => ["==", ["get", "nsa_id"], id ?? -1];
 
-export default function NsaChoropleth({ shades, legend, legendTitle, linkSuffix, highlight, onHover, heightClass }: Props) {
+export default function NsaChoropleth({ shades, legend, legendTitle, linkSuffix, highlight, onHover, heightClass,
+  onSelect, hideNoData, outlines }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MlMap | null>(null);
-  const latest = useRef({ shades, linkSuffix, highlight, onHover });
+  const latest = useRef({ shades, linkSuffix, highlight, onHover, onSelect, outlines });
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
 
@@ -42,6 +48,7 @@ export default function NsaChoropleth({ shades, legend, legendTitle, linkSuffix,
           ...f.properties,
           color: latest.current.shades[f.id]?.color ?? NO_DATA,
           label: latest.current.shades[f.id]?.label ?? "no data",
+          outline: latest.current.outlines?.[f.id] ?? "",
         },
       })),
     };
@@ -54,6 +61,13 @@ export default function NsaChoropleth({ shades, legend, legendTitle, linkSuffix,
       paint: { "line-color": "#ffffff", "line-width": 0.6 } });
     m.addLayer({ id: "nsa-hl", type: "line", source: "nsa", filter: hlFilter(latest.current.highlight),
       paint: { "line-color": "#18181b", "line-width": 2.5 } });
+    // Coloured outlines (Compare page): a white casing under the coloured line keeps
+    // it readable against any fill colour.
+    const hasOutline: FilterSpecification = ["!=", ["get", "outline"], ""];
+    m.addLayer({ id: "nsa-outline-casing", type: "line", source: "nsa", filter: hasOutline,
+      paint: { "line-color": "#ffffff", "line-width": 6 } });
+    m.addLayer({ id: "nsa-outline", type: "line", source: "nsa", filter: hasOutline,
+      paint: { "line-color": ["get", "outline"], "line-width": 3.5 } });
   };
 
   useEffect(() => {
@@ -75,7 +89,9 @@ export default function NsaChoropleth({ shades, legend, legendTitle, linkSuffix,
     });
     m.on("click", "nsa-fill", (e) => {
       const id = e.features?.[0]?.properties.nsa_id;
-      if (id) router.push(`/neighborhoods/${id}${latest.current.linkSuffix}`);
+      if (!id) return;
+      if (latest.current.onSelect) latest.current.onSelect(Number(id));
+      else router.push(`/neighborhoods/${id}${latest.current.linkSuffix}`);
     });
     return () => { m.remove(); map.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- create the map once
@@ -83,9 +99,9 @@ export default function NsaChoropleth({ shades, legend, legendTitle, linkSuffix,
 
   // New metric or category: recolour without rebuilding the map.
   useEffect(() => {
-    latest.current = { ...latest.current, shades, linkSuffix };
+    latest.current = { ...latest.current, shades, linkSuffix, onSelect, outlines };
     if (map.current?.getSource("nsa")) paint().catch((e) => setError(String(e)));
-  }, [shades, linkSuffix]);
+  }, [shades, linkSuffix, onSelect, outlines]);
 
   // Linked highlight: just move the outline filter.
   useEffect(() => {
@@ -104,9 +120,11 @@ export default function NsaChoropleth({ shades, legend, legendTitle, linkSuffix,
             <span className="inline-block h-3 w-4 rounded-sm" style={{ background: l.color }} />{l.label}
           </div>
         ))}
-        <div className="flex items-center gap-2">
-          <span className="inline-block h-3 w-4 rounded-sm" style={{ background: NO_DATA }} />not shown
-        </div>
+        {!hideNoData && (
+          <div className="flex items-center gap-2">
+            <span className="inline-block h-3 w-4 rounded-sm" style={{ background: NO_DATA }} />not shown
+          </div>
+        )}
       </div>
       {error && <p className="mt-2 text-sm text-red-600">Map error: {error}</p>}
     </div>
