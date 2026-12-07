@@ -1,13 +1,13 @@
-// Equity page: two linked maps. Left = who lives in each neighborhood (demographics
-// from the neighborhoods table; source year unknown, so don't call it "2020 Census";
-// no income / poverty data exists). Right = a 311 outcome from getNsaYearSummary.
+// Data for the Equity maps (equity-measures.ts lists every measure). Demographics = who lives in each neighborhood (demographics
+// from the neighborhoods table, which appear to be 2020 Census counts; income, poverty etc.
+// are in acs-data.ts). Outcomes = 311 results from getNsaYearSummary.
 // Neighborhoods under MIN_POPULATION residents are not shaded on either map.
 import "server-only";
 import { cacheLife } from "next/cache";
 import { query } from "@/lib/db";
 import { MIN_POPULATION, MIN_SPEED_TIMED, MIN_SPEED_TIMED_TYPE, type NsaYearRow } from "@/lib/neighborhood-data";
 
-// --- Demographics (left map) ------------------------------------------------------
+// --- Demographics ------------------------------------------------------
 
 export const DEMOGRAPHICS = [
   { id: "race", label: "Largest racial group" },
@@ -19,11 +19,6 @@ export const DEMOGRAPHICS = [
   { id: "med_age", label: "Median age" },
 ] as const;
 export type DemoId = (typeof DEMOGRAPHICS)[number]["id"];
-
-export function parseDemo(v: string | string[] | undefined): DemoId {
-  const s = Array.isArray(v) ? v[0] : v;
-  return DEMOGRAPHICS.find((d) => d.id === s)?.id ?? "race";
-}
 
 // Racial groups for the "largest group" map. Census race categories add up to the
 // population; Hispanic/Latino is asked separately (any race), so it has its own map.
@@ -80,7 +75,7 @@ export function raceBreakdown(d: NsaDemo): string {
   return RACE_GROUPS.map((g) => `${g.label} ${p(d[g.id])}`).join(" · ") + ` · Hispanic/Latino (any race) ${p(d.hispanic)}`;
 }
 
-// --- Outcomes (right map) ------------------------------------------------------------
+// --- Outcomes ------------------------------------------------------------
 
 export const OUTCOMES = [
   { id: "rate", label: "Requests per 1,000 residents" },
@@ -96,11 +91,6 @@ export type EquityOutcomeId = OutcomeId | typeof MEDIAN_OUTCOME.id;
 
 export const equityOutcomes = (hasType: boolean): { id: EquityOutcomeId; label: string }[] =>
   OUTCOMES.flatMap<{ id: EquityOutcomeId; label: string }>((o) => (o.id === "speed" && hasType ? [o, MEDIAN_OUTCOME] : [o]));
-
-export function parseEquityOutcome(v: string | string[] | undefined, hasType: boolean): EquityOutcomeId {
-  const s = Array.isArray(v) ? v[0] : v;
-  return equityOutcomes(hasType).find((o) => o.id === s)?.id ?? "speed";
-}
 
 const MIN_N = 20; // requests needed for % open / % within a week to mean something
 

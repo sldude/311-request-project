@@ -66,7 +66,7 @@ export default function NsaDemographics({ nsa, city }: { nsa: DemoCounts; city: 
 
   return (
     <Card title="Who lives here"
-      note="From the city's neighborhood file (the year of these figures is not stated). Grey “city” values are Baltimore as a whole.">
+      note="From the city's neighborhood file (the figures appear to be 2020 Census counts). Grey “city” values are Baltimore as a whole.">
       <div className="grid grid-cols-1 gap-x-8 gap-y-6 md:grid-cols-2 xl:grid-cols-4">
         {/* Population & age */}
         <div>

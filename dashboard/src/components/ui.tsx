@@ -32,8 +32,14 @@ export function Pills<T extends string>({ options, current, link, label }:
 }
 
 export function CategoryFilter({ current, link }: { current: CategoryId; link: (c: CategoryId) => string }) {
-  return <Pills label="Category" current={current} link={link}
-    options={CATEGORIES.map((c) => [c.id, c.label] as const)} />;
+  return (
+    <div className="space-y-1">
+      <Pills label="Category" current={current} link={link} options={CATEGORIES.map((c) => [c.id, c.label] as const)} />
+      <Link href="/about#types" className="block text-xs text-blue-700 hover:underline sm:text-right dark:text-blue-400">
+        What&apos;s in each category?
+      </Link>
+    </div>
+  );
 }
 
 export function Tile({ label, value, sub, warn }: { label: string; value: string; sub?: string; warn?: string }) {

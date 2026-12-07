@@ -16,11 +16,11 @@ const LIVE_FEED =
 
 const SECTIONS = [
   ["what", "What this is"],
+  ["types", "Find a request type"],
   ["sources", "Where the data comes from"],
   ["updates", "How it stays up to date"],
   ["definitions", "What the numbers mean"],
   ["issues", "Known data issues"],
-  ["types", "Request types"],
   ["how", "How the numbers are built"],
   ["sharing", "Using and sharing"],
 ] as const;
@@ -104,6 +104,15 @@ async function About() {
         </p>
       </Section>
 
+      <Section id="types" title="Find a request type">
+        <p>
+          All {types.length} request types, sorted into the same categories as the buttons at the top of the other
+          pages. To find one, look up its category here, then pick that category on the page you&apos;re using. The
+          categories were reviewed by hand; the department comes from the agency recorded in the data.
+        </p>
+        <TypeCatalog rows={types} categories={CATEGORY_LIST} />
+      </Section>
+
       <Section id="sources" title="Where the data comes from">
         <ul className="list-disc space-y-1.5 pl-5">
           <li>
@@ -114,7 +123,17 @@ async function About() {
           <li>
             <b>Neighborhoods:</b> the city&apos;s 279 official neighborhood boundaries (&ldquo;Neighborhood Statistical
             Areas&rdquo;) and the population, race, housing, household and age figures that come with them. The source
-            doesn&apos;t say which year these figures describe, and it has no income or poverty data.
+            doesn&apos;t state a year, but the population figures match the 2020 Census in almost every neighborhood.
+          </li>
+          <li>
+            <b>Income, poverty, education, internet and similar figures:</b> the Census Bureau&apos;s{" "}
+            <A href="https://www.census.gov/programs-surveys/acs">American Community Survey</A> (ACS), 2020–2024 five-year
+            estimates. They are shown on the <L href="/equity">Equity</L> and <L href="/compare">Compare</L> pages and on
+            each neighborhood&apos;s page.
+          </li>
+          <li>
+            <b>Social vulnerability:</b> the 2022 <A href="https://www.atsdr.cdc.gov/place-health/php/svi/index.html">Social
+            Vulnerability Index</A> (SVI) from CDC/ATSDR, ranked within Maryland, shown in the same places.
           </li>
         </ul>
         <p>Requests are matched to a neighborhood by their map location, not by the neighborhood name typed into the record.</p>
@@ -125,7 +144,8 @@ async function About() {
           Once a day, an automatic job downloads new and changed requests from the city&apos;s live feed and updates the
           database: new requests are added and existing ones get their latest status. Once a week (Sundays) it re-checks
           every request from the current year. The summary tables behind the charts are refreshed right after each update.
-          The job runs on GitHub&apos;s scheduler, which can start it a few hours late.
+          The job runs on GitHub&apos;s scheduler, which can start it a few hours late. Census survey figures are not part
+          of this job; they are updated by hand when a new five-year release comes out, about once a year.
         </p>
         <div className="rounded-lg border border-zinc-200 bg-white p-4 text-sm dark:border-zinc-800 dark:bg-zinc-950">
           <div><b>Newest request in the data:</b> {fmtDate(s.asOf)}</div>
@@ -144,7 +164,7 @@ async function About() {
         <dl className="space-y-3">
           {[
             ["Request", "One record in the city's 311 system. Requests the city marked as deleted are left out everywhere."],
-            ["Category", "Every request type is sorted into one of five groups, so pages can focus on problems residents report: complaints (problems reported by the public, the default view), service requests (asking for a service, such as a bulk trash pickup), city-initiated (work logged by city crews themselves), information calls (questions answered by the 311 call center), and administrative (billing, tickets, refunds, records requests). The full list is under Request types below."],
+            ["Category", "Every request type is sorted into one of five groups, so pages can focus on problems residents report: complaints (problems reported by the public, the default view), service requests (asking for a service, such as a bulk trash pickup), city-initiated (work logged by city crews themselves), information calls (questions answered by the 311 call center), and administrative (billing, tickets, refunds, records requests). The full list is under “Find a request type” near the top of this page."],
             ["Department", "The city agency that usually handles a request type, based on the agency recorded in the data. If no single agency handles at least 60% of a type, it is shown as “Multiple”."],
             ["Type groups", "The city renamed some request types over the years. Renamed versions of the same type are combined into one group, so trends don't break when a name changes."],
             ["Closed", "A request whose status starts with “Closed”. This includes requests closed as duplicates or transferred to another agency."],
@@ -211,25 +231,28 @@ async function About() {
           Tens of thousands of requests from past years still show as open. Some may be genuinely unresolved, but most
           were probably never updated in the city&apos;s system.
         </Issue>
-        <Issue title="Demographics: unknown year, no income data"
-          effect="Demographic figures are context, not current counts; there is no income or poverty comparison.">
-          The neighborhood population figures come with the city&apos;s neighborhood file, which doesn&apos;t state their
-          year, and they don&apos;t include income, poverty, education or employment.
+        <Issue title="Population figures are from one point in time"
+          effect="Requests per 1,000 residents use the same population for every year, so they can be off where a neighborhood has grown or shrunk.">
+          The neighborhood population figures come with the city&apos;s neighborhood file and appear to be 2020 Census counts.
+        </Issue>
+        <Issue title="Income, poverty and similar figures are survey estimates"
+          effect="Each figure has a margin of error (±). Those with a large one are striped on maps and marked “uncertain” in tables. Neighborhoods under 100 households have no figures.">
+          The American Community Survey reaches only some households, and combines five years of answers. The Census Bureau
+          publishes it for small areas (block groups), not for Baltimore&apos;s neighborhoods, so this site adds those areas
+          up. Where one crosses a neighborhood line, it is split by where the homes are, which assumes households are
+          similar throughout the area. Lower-income neighborhoods have large margins more often. Unemployment, rent burden
+          and overcrowding are left out because they were too unreliable at this level.
+        </Issue>
+        <Issue title="Neighborhood vulnerability scores are approximate"
+          effect="Small differences between neighboring areas mean little. The index is built from census survey data, so it will resemble the income and poverty maps.">
+          The Social Vulnerability Index ranks census tracts, which are often larger than a neighborhood. Each neighborhood gets
+          the average of its tracts, weighted by where its homes are, so neighborhoods in the same tract get the same score.
         </Issue>
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
           <b>Reporting is not the same as need.</b> 311 counts show where people report problems. Some communities call
           311 less even where problems are worse, so request counts, and comparisons between neighborhoods, show patterns
           to look into, not causes.
         </p>
-      </Section>
-
-      <Section id="types" title="Request types">
-        <p>
-          All {types.length} request types, sorted into the same categories as the buttons at the top of the other
-          pages. To find one, look up its category here, then pick that category on the page you&apos;re using. The
-          categories were reviewed by hand; the department comes from the agency recorded in the data.
-        </p>
-        <TypeCatalog rows={types} categories={CATEGORY_LIST} />
       </Section>
 
       <Section id="how" title="How the numbers are built">

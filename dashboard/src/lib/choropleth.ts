@@ -84,10 +84,11 @@ export type Legend = { color: string; label: string }[];
 
 /**
  * values: nsa_id → number (or null = not shown). Returns per-neighborhood colour
- * plus legend. `fmt` formats a value for the legend and hover text.
+ * plus legend. `fmt` formats a value for the legend and hover text. `skipEmpty` leaves out
+ * a lowest class nothing falls in ("under 0%", when many neighborhoods are exactly 0).
  */
 export function shade(values: Map<number, number | null>, metric: MetricId,
-  fmt: (x: number) => string): { colors: Map<number, string>; legend: Legend } {
+  fmt: (x: number) => string, skipEmpty = false): { colors: Map<number, string>; legend: Legend } {
   const valid = [...values.values()].filter((x): x is number => x !== null);
   const colors = new Map<number, string>();
   if (valid.length === 0) return { colors, legend: [] };
@@ -95,7 +96,8 @@ export function shade(values: Map<number, number | null>, metric: MetricId,
   // "speed" is (close-time ratio − 1): green = faster than the city, red = slower.
   const fixed = metric === "change" || metric === "speed" ? { breaks: CHANGE_BREAKS, palette: DIVERGING, show: fmtChange }
     : metric === "lq" ? { breaks: LQ_BREAKS, palette: LQ_COLORS, show: fmtLq } : null;
-  const breaks = fixed?.breaks ?? (metric === "median" ? hourBreaks(valid, BLUES.length) : quantileBreaks(valid, BLUES.length));
+  const breaks = (fixed?.breaks ?? (metric === "median" ? hourBreaks(valid, BLUES.length) : quantileBreaks(valid, BLUES.length)))
+    .filter((b) => !skipEmpty || b > Math.min(...valid));
   // Sequential scales use the darkest colours when there are fewer breaks.
   const seq = metric === "open" ? REDS : metric === "closed" ? GREENS : metric === "population" ? PURPLES
     : metric === "median" ? ORANGES : BLUES;

@@ -110,7 +110,8 @@ export async function getNsaInfo(id: number): Promise<NsaInfo | undefined> {
 }
 
 // Raw counts from the neighborhoods table for the "Who lives here" section.
-// Source year of these figures is unknown (don't call them "2020 Census").
+// The source doesn't state a year, but populations equal 2020 Census block totals in 263 of 279
+// neighborhoods (pipeline/acs_neighborhoods.py prints this), so say "appear to be 2020 Census".
 export type DemoCounts = {
   population: number; medAge: number | null;
   black: number; white: number; asian: number; other: number; hispanic: number;

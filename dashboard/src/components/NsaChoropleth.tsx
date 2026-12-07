@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Popup, type FilterSpecification, type GeoJSONSource, type Map as MlMap } from "maplibre-gl";
 import { createMap, loadNsaGeojson } from "@/components/maplibre";
 
-export type Shade = { color: string; label: string };
+export type Shade = { color: string; label: string; uncertain?: boolean }; // uncertain = striped
 type Props = {
   shades: Record<number, Shade>; // nsa_id → fill colour + hover text
   legend: { color: string; label: string }[];
@@ -25,6 +25,23 @@ type Props = {
 };
 
 const NO_DATA = "#d4d4d8";
+
+/**
+ * Diagonal stripes (8×8 px tile) drawn over uncertain values; a lighter fill would read as a
+ * lower value. White with a dark edge, so they show on both the darkest and the palest colours.
+ */
+function stripes() {
+  const size = 8, data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const d = (x + y) % size;
+      if (d < 3) data.set(d < 2 ? [255, 255, 255, 255] : [82, 82, 91, 255], (y * size + x) * 4);
+    }
+  }
+  return { width: size, height: size, data };
+}
+const STRIPES_CSS = "repeating-linear-gradient(135deg, #fff 0 2px, #52525b 2px 3px, #bcbddc 3px 6px)"; // legend swatch
+
 const hlFilter = (id: number | null | undefined): FilterSpecification => ["==", ["get", "nsa_id"], id ?? -1];
 
 export default function NsaChoropleth({ shades, legend, legendTitle, linkSuffix, highlight, onHover, heightClass,
@@ -48,6 +65,7 @@ export default function NsaChoropleth({ shades, legend, legendTitle, linkSuffix,
           ...f.properties,
           color: latest.current.shades[f.id]?.color ?? NO_DATA,
           label: latest.current.shades[f.id]?.label ?? "no data",
+          uncertain: latest.current.shades[f.id]?.uncertain ?? false,
           outline: latest.current.outlines?.[f.id] ?? "",
         },
       })),
@@ -57,6 +75,9 @@ export default function NsaChoropleth({ shades, legend, legendTitle, linkSuffix,
     m.addSource("nsa", { type: "geojson", data: data as GeoJSON.FeatureCollection });
     m.addLayer({ id: "nsa-fill", type: "fill", source: "nsa",
       paint: { "fill-color": ["get", "color"], "fill-opacity": 0.75 } });
+    if (!m.hasImage("stripes")) m.addImage("stripes", stripes());
+    m.addLayer({ id: "nsa-uncertain", type: "fill", source: "nsa", filter: ["==", ["get", "uncertain"], true],
+      paint: { "fill-pattern": "stripes", "fill-opacity": 0.75 } });
     m.addLayer({ id: "nsa-line", type: "line", source: "nsa",
       paint: { "line-color": "#ffffff", "line-width": 0.6 } });
     m.addLayer({ id: "nsa-hl", type: "line", source: "nsa", filter: hlFilter(latest.current.highlight),
@@ -117,12 +138,17 @@ export default function NsaChoropleth({ shades, legend, legendTitle, linkSuffix,
         <div className="mb-1 font-semibold">{legendTitle}</div>
         {legend.map((l) => (
           <div key={l.label} className="flex items-center gap-2">
-            <span className="inline-block h-3 w-4 rounded-sm" style={{ background: l.color }} />{l.label}
+            <span className="inline-block h-3 w-4 rounded-sm border border-zinc-300" style={{ background: l.color }} />{l.label}
           </div>
         ))}
+        {Object.values(shades).some((s) => s.uncertain) && (
+          <div className="flex items-center gap-2">
+            <span className="inline-block h-3 w-4 rounded-sm border border-zinc-300" style={{ background: STRIPES_CSS }} />striped: uncertain
+          </div>
+        )}
         {!hideNoData && (
           <div className="flex items-center gap-2">
-            <span className="inline-block h-3 w-4 rounded-sm" style={{ background: NO_DATA }} />not shown
+            <span className="inline-block h-3 w-4 rounded-sm border border-zinc-300" style={{ background: NO_DATA }} />not shown
           </div>
         )}
       </div>

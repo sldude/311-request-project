@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import NsaAcs from "@/components/NsaAcs";
 import NsaDemographics from "@/components/NsaDemographics";
+import NsaSvi from "@/components/NsaSvi";
 import PointsMap from "@/components/PointsMap";
 import { SortBody, SortTable, SortTh } from "@/components/SortTable";
 import TrendChart from "@/components/TrendChart";
@@ -11,6 +13,7 @@ import TypeRankings from "@/components/TypeRankings";
 import TypeSelect from "@/components/TypeSelect";
 import WeekdayHourChart from "@/components/WeekdayHourChart";
 import { Card, CategoryFilter, Change, GAP_NOTE, MIN_PREV, NewBadge, Pills, Tile, href } from "@/components/ui";
+import { getNsaAcs } from "@/lib/acs-data";
 import { categoryInfo, parseCategory } from "@/lib/categories";
 import { fmtRate } from "@/lib/choropleth";
 import { fmtChange, fmtDate, fmtInt, fmtPct } from "@/lib/format";
@@ -18,6 +21,7 @@ import {
   MIN_POPULATION, MIN_SPEED_TIMED, POINT_LIMIT, getAsOf, getNsaInfo, getNsaMonthly, getNsaPoints, getNsaRanking,
   getNsaDemographics, getNsaPeriodCounts, getNsaRepeatAddresses, getNsaTypes, getNsaWeekdayHour, getNsaYearSummary,
 } from "@/lib/neighborhood-data";
+import { getNsaSvi } from "@/lib/svi-data";
 import { YEAR_CHOICES, getTypeStats, getYears, pickYear } from "@/lib/type-ranking-data";
 
 type Params = Promise<{ id: string }>;
@@ -57,10 +61,10 @@ async function Neighborhood({ params, searchParams }: { params: Params; searchPa
   const rankYear = pickYear(sp.year, years, year);
   const yearParam = first(sp.year) ? rankYear : undefined; // keep ?year= only if the user chose one
 
-  const [ranking, monthly, types, heat, repeats, points, typeStats, yearSummary, periodCounts, demographics] = await Promise.all([
+  const [ranking, monthly, types, heat, repeats, points, typeStats, yearSummary, periodCounts, demographics, acs, svi] = await Promise.all([
     getNsaRanking(cat, null), getNsaMonthly(id, cat, asOf), getNsaTypes(id, cat, 500), getNsaWeekdayHour(id, year),
     getNsaRepeatAddresses(id, year, 50), getNsaPoints(id, cat, type, days, asOf), getTypeStats(id, cat, rankYear),
-    getNsaYearSummary(cat, rankYear), getNsaPeriodCounts(id, cat, asOf), getNsaDemographics(id),
+    getNsaYearSummary(cat, rankYear), getNsaPeriodCounts(id, cat, asOf), getNsaDemographics(id), getNsaAcs(id), getNsaSvi(id),
   ]);
 
   // Map dropdown: counts (and how many still open) for the selected period, busiest first.
@@ -196,6 +200,8 @@ async function Neighborhood({ params, searchParams }: { params: Params; searchPa
 
       {/* Who lives here: demographics next to Baltimore-wide figures. */}
       {demographics && <NsaDemographics nsa={demographics.nsa} city={demographics.city} />}
+      {acs && demographics?.nsa.population !== 0 && <NsaAcs data={acs} />}
+      {svi && demographics?.nsa.population !== 0 && <NsaSvi data={svi} />}
 
       {/* When: monthly trend. */}
       <Card title={`Monthly ${info.noun} by department`}

@@ -1,17 +1,18 @@
-// Equity page ("/equity"): two linked maps. Left = who lives in each neighborhood,
-// right = a 311 outcome. Hovering a neighborhood outlines it on both maps.
+// Equity page ("/equity"): two linked maps. Each can show any measure: 311 outcomes, city
+// demographics, ACS estimates or the Social Vulnerability Index. Hovering a neighborhood outlines it on both maps.
 // The page shows patterns side by side; it does not compute correlations.
-// URL: ?category= ?year= (default last full year) ?type=<type group> ?x=<demographic> ?y=<outcome>
+// URL: ?category= ?year= (default last full year) ?type=<type group> ?x=<map 1> ?y=<map 2>
+// (measure ids from lib/equity-measures.ts). Category, year and type only affect 311 measures.
 import { Suspense } from "react";
+import GroupedSelect from "@/components/GroupedSelect";
 import LinkedMaps, { type MapSide } from "@/components/LinkedMaps";
 import TypeSelect from "@/components/TypeSelect";
 import { Card, CategoryFilter, Pills, href } from "@/components/ui";
 import { categoryInfo, parseCategory } from "@/lib/categories";
-import { DEMOGRAPHICS, equityOutcomes, getDemographics, parseDemo, parseEquityOutcome } from "@/lib/equity-data";
+import { DEFAULT_X, DEFAULT_Y, equityMeasures, measureMap, parseMeasure, type EquityMeasure } from "@/lib/equity-measures";
 import { fmtDate, fmtInt } from "@/lib/format";
-import { demographicShades, medianShades, outcomeShades } from "@/lib/map-shades";
 import {
-  MIN_POPULATION, MIN_SPEED_TIMED_TYPE, getAsOf, getNsaMedians, getNsaYearSummary, getTypeGroupOptions,
+  MIN_POPULATION, MIN_SPEED_TIMED_TYPE, getAsOf, getNsaYearSummary, getTypeGroupOptions,
 } from "@/lib/neighborhood-data";
 import { YEAR_CHOICES, getYears, pickYear } from "@/lib/type-ranking-data";
 
@@ -32,54 +33,46 @@ async function Equity({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const cat = parseCategory(sp.category);
   const info = categoryInfo(cat);
-  const demo = parseDemo(sp.x);
-  const [asOf, years, options, demoRows] = await Promise.all([
-    getAsOf(), getYears(), getTypeGroupOptions(cat), getDemographics(),
-  ]);
+  const [asOf, years, options] = await Promise.all([getAsOf(), getYears(), getTypeGroupOptions(cat)]);
   const currentYear = Number(asOf.slice(0, 4));
   const year = pickYear(sp.year, years, currentYear);
+  const partial = year === currentYear;
   // Only accept a type that exists in this category (e.g. after switching category).
   const type = options.some((o) => o.group === first(sp.type)) ? first(sp.type)! : null;
-  const outcome = parseEquityOutcome(sp.y, type !== null);
-  const [rows, medians] = await Promise.all([
-    getNsaYearSummary(cat, year, type),
-    outcome === "median" && type ? getNsaMedians(cat, year, type) : [],
-  ]);
-  const partial = year === currentYear;
 
-  const link = (over: Record<string, string | number | undefined>) =>
-    href("/equity", {
-      category: cat, year: sp.year ? year : undefined, type: type ?? undefined,
-      x: demo === "race" ? undefined : demo, y: outcome === "speed" ? undefined : outcome, ...over,
-    });
+  const measures = equityMeasures(type !== null);
+  const x = parseMeasure(sp.x, DEFAULT_X, measures), y = parseMeasure(sp.y, DEFAULT_Y, measures);
+  const uses311 = x.source === "311" || y.source === "311";
+  // SVI is calculated from census survey data, so it resembles those maps by design.
+  const sviOverlap = [x, y].some((m) => m.source === "svi") && [x, y].some((m) => m.source === "acs" || m.source === "city");
+  const sviParts = x.source === "svi" && y.source === "svi" && x.id !== y.id && (x.id === "svi" || y.id === "svi");
+  const rows = await getNsaYearSummary(cat, year, type);
+  const requests = { cat, year, type, rows, what: type ?? `All ${info.noun}`, period: `${year}${partial ? " so far" : ""}` };
+  const [mapX, mapY] = await Promise.all([measureMap(x, requests), measureMap(y, requests)]);
 
-  // Left map
-  const demoLabel = DEMOGRAPHICS.find((d) => d.id === demo)!.label;
-  const left = demographicShades(demo, demoRows);
-
-  // Right map
-  const outcomes = equityOutcomes(type !== null);
-  const outcomeLabel = outcomes.find((o) => o.id === outcome)!.label;
-  const { shades: rightShades, legend } = outcome === "median"
-    ? medianShades(medians, rows) : outcomeShades(outcome, rows, type !== null);
-
-  const leftSide: MapSide = {
-    title: "Who lives here",
-    controls: <Pills label="Demographic" current={demo} link={(x) => link({ x })}
-      options={DEMOGRAPHICS.map((d) => [d.id, d.label] as const)} />,
-    shades: left.shades, legend: left.legend, legendTitle: demoLabel,
+  // Current choices as URL values; defaults are left out to keep links short.
+  const params = {
+    category: cat, year: sp.year ? year : undefined, type: type ?? undefined,
+    x: x.id === DEFAULT_X ? undefined : x.id, y: y.id === DEFAULT_Y ? undefined : y.id,
   };
-  const rightSide: MapSide = {
-    title: `311 outcome: ${type ?? info.noun}, ${year}${partial ? " so far" : ""}`,
+  const link = (over: Record<string, string | number | undefined>) => href("/equity", { ...params, ...over });
+  /** The same for the dropdowns, without the value the dropdown itself sets. */
+  const keep = (without: "x" | "y" | "type") =>
+    Object.fromEntries(new URLSearchParams(link({ [without]: undefined }).split("?")[1] ?? ""));
+
+  const side = (param: "x" | "y", m: EquityMeasure, map: typeof mapX): MapSide => ({
+    title: map.title,
     controls: (
       <div className="space-y-1">
-        <Pills label="Outcome" current={outcome} link={(y) => link({ y })}
-          options={outcomes.map((o) => [o.id, o.label] as const)} />
-        {!type && <p className="text-xs text-zinc-500">Pick a request type to also map median close time.</p>}
+        <GroupedSelect label={param === "x" ? "Map 1" : "Map 2"} param={param} path="/equity" current={m.id}
+          options={measures.map(({ id, label, group }) => ({ id, label, group }))} baseParams={keep(param)} />
+        <p className="text-xs text-zinc-500">
+          {map.note}{m.source === "311" && !type && " Pick a request type above to also map median close time."}
+        </p>
       </div>
     ),
-    shades: rightShades, legend, legendTitle: outcomeLabel,
-  };
+    shades: map.shades, legend: map.legend, legendTitle: m.label,
+  });
   const names = Object.fromEntries(rows.map((r) => [r.nsaId, r.name]));
   const detailSuffix = cat === "complaint" ? "" : `?category=${cat}`;
 
@@ -89,7 +82,7 @@ async function Equity({ searchParams }: { searchParams: SP }) {
         <div>
           <h1 className="text-2xl font-semibold">Equity</h1>
           <p className="text-sm text-zinc-500">
-            Who lives in each neighborhood, next to how its 311 requests are handled · data as of {fmtDate(asOf)}
+            Compare any two maps: 311 requests, who lives in each neighborhood, census survey figures and social vulnerability · 311 data as of {fmtDate(asOf)}
           </p>
         </div>
         <CategoryFilter current={cat} link={(c) => link({ category: c, type: undefined })} />
@@ -103,24 +96,37 @@ async function Equity({ searchParams }: { searchParams: SP }) {
         </div>
         <TypeSelect path="/equity" current={type} allLabel={`All ${info.noun}`}
           options={options.map((o) => ({ group: o.group, n: o.ytd }))}
-          baseParams={Object.fromEntries(Object.entries({
-            category: cat === "complaint" ? "" : cat, year: sp.year ? String(year) : "",
-            x: demo === "race" ? "" : demo, y: outcome === "speed" ? "" : outcome,
-          }).filter(([, v]) => v))} />
+          baseParams={keep("type")} />
+        {!uses311 && <span className="text-xs text-zinc-500">Category, year and request type only change 311 maps; neither map shows one now.</span>}
       </div>
 
-      {partial && (
+      {partial && uses311 && (
         <p className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
           {year} is not over: slow requests are still open, so close times look faster and more requests look open than will end up.
         </p>
       )}
 
-      <LinkedMaps left={leftSide} right={rightSide} names={names} linkSuffix={detailSuffix} />
+      {sviParts && (
+        <p className="rounded border border-zinc-300 bg-zinc-50 px-3 py-2 text-sm text-zinc-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+          The overall score combines four themes, and one of these maps shows one of them, so some likeness is built in.
+        </p>
+      )}
+
+      {sviOverlap && (
+        <p className="rounded border border-zinc-300 bg-zinc-50 px-3 py-2 text-sm text-zinc-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+          The vulnerability index is itself calculated from census survey data on income, age, race, housing and more, so these two
+          maps can look alike for that reason alone. Where they differ is often more interesting.
+        </p>
+      )}
+
+      <LinkedMaps left={side("x", x, mapX)} right={side("y", y, mapY)} names={names} linkSuffix={detailSuffix} />
 
       <Card title="How to read these maps">
         <ul className="list-disc space-y-1.5 pl-5 text-sm text-zinc-700 dark:text-zinc-300">
           <li><b>Similar patterns are not proof of a cause.</b> Housing age, street layout, crew routes and how
             requests are reported all play a part.</li>
+          <li><b>Check what dark means on each map.</b> Dark is high income on one map but high poverty on another, so
+            opposite-looking maps can show the same pattern.</li>
           <li><b>Requests per resident measure reporting, not need.</b> Some communities call 311 less even
             when problems are worse.</li>
           <li><b>Close time vs. city already accounts for request type:</b> each type is compared with the same type
@@ -132,8 +138,19 @@ async function Equity({ searchParams }: { searchParams: SP }) {
             of the slow kinds. Neighborhoods with under {MIN_SPEED_TIMED_TYPE} closed requests of the type are grey.</li>
           <li><b>Race:</b> the largest of four groups (Black, white, Asian, other / multiracial); full colour = a majority,
             light = largest but under 50%. Hispanic/Latino residents can be of any race, so they have their own map.</li>
-          <li><b>Demographics</b> come from the city&apos;s neighborhood file; the year of those figures is not stated.
-            There is no income or poverty data. Neighborhoods under {fmtInt(MIN_POPULATION)} residents are grey on both maps.</li>
+          <li><b>Race, age, renters and vacant housing</b> come from the city&apos;s neighborhood file and appear to
+            be 2020 Census counts. Neighborhoods under {fmtInt(MIN_POPULATION)} residents are grey on both maps.</li>
+          <li><b>The &ldquo;Census survey&rdquo; measures</b> (income, poverty and others) are estimates based on the Census Bureau&apos;s American
+            Community Survey (ACS). They cover one five-year period, shown above the map, so they do not change with the
+            311 year. Census areas that cross neighborhood lines are split by where the homes are.</li>
+          <li><b>± is the margin of error:</b> the survey reaches only some households, so the true figure is probably
+            within that range (90% confidence). <b>Striped</b> neighborhoods have a margin over 15 percentage points, or
+            over half the value for dollar amounts: treat their colour as a rough guide. Neighborhoods with
+            under 100 households are grey.</li>
+          <li><b>The Social Vulnerability Index (SVI)</b> is a CDC/ATSDR score that combines 16 measures in four themes, including poverty,
+            age, disability, race, crowding and vehicle access. It was made to show which communities may need more help in
+            an emergency. The 2022 index uses 2018–2022 survey data. It is published by census tract, so each
+            neighborhood shows the average of its tracts: neighborhoods in the same tract get the same score.</li>
         </ul>
       </Card>
     </>

@@ -11,11 +11,13 @@ import CompareTrend, { type TrendSeries } from "@/components/CompareTrend";
 import GroupedSelect from "@/components/GroupedSelect";
 import { SortBody, SortTable, SortTh, type SortValue } from "@/components/SortTable";
 import { Card, CategoryFilter, GAP_NOTE, MIN_PREV, Pills, href } from "@/components/ui";
+import { ACS_MEASURES, fmtAcs, fmtAcsMargin, getNsaAcs, type AcsId, type AcsValue, type NsaAcs } from "@/lib/acs-data";
 import { categoryInfo, parseCategory, DEFAULT_CATEGORY } from "@/lib/categories";
 import { fmtRate } from "@/lib/choropleth";
 import { CITY_COLOR, COMPARE_COLORS, COMPARE_MAX, parseSlots, slotsParam } from "@/lib/compare";
 import { getCityMonthly, getCompareMonthly } from "@/lib/compare-data";
 import { RACE_GROUPS, getDemographics, type NsaDemo, type OutcomeId } from "@/lib/equity-data";
+import { communityMap, equityMeasures } from "@/lib/equity-measures";
 import { fmtChange, fmtDate, fmtHours, fmtInt, fmtPct } from "@/lib/format";
 import {
   MAP_MEASURES, changeShades, demographicShades, isDemographic, outcomeShades, parseMapMeasure, populationShades,
@@ -25,6 +27,7 @@ import {
   MIN_POPULATION, MIN_SPEED_TIMED, getAsOf, getNsaDemographics, getNsaList, getNsaRanking, getNsaYearSummary,
   medianFromBands, type DemoCounts, type NsaRow,
 } from "@/lib/neighborhood-data";
+import { SVI_SCORES, fmtSvi, getNsaSvi, type NsaSvi } from "@/lib/svi-data";
 import { YEAR_CHOICES, getTypeStats, getYears, pickYear, type TypeStat } from "@/lib/type-ranking-data";
 
 type SP = Promise<Record<string, string | string[] | undefined>>;
@@ -84,16 +87,26 @@ async function Compare({ searchParams }: { searchParams: SP }) {
     isDemographic(measure) ? getDemographics()
       : measure === "change" && year === currentYear ? getNsaRanking(cat, null) : Promise.resolve(null),
   ]);
-  const mapMeasure = buildMapMeasure(measure, summary, prevSummary, mapExtra, year, currentYear);
+  // ACS and SVI maps are the same as on the Equity page.
+  const census = equityMeasures(false).find((m) => m.id === measure);
+  const mapMeasure = census?.source === "acs" || census?.source === "svi"
+    ? await communityMap(census).then((m) => ({ ...m, legendTitle: census.label,
+        note: `${m.note} Neighborhoods under ${MIN_POPULATION} residents or 100 households are grey.` }))
+    : buildMapMeasure(measure, summary, prevSummary, mapExtra, year, currentYear);
   const population = new Map(summary.map((r) => [r.nsaId, r.population ?? 0]));
 
   const mapCard = (heightClass: string, className?: string) => (
     <Card className={className} title={`Map: ${mapMeasure.title}`}
-      note={`${mapMeasure.note} Click a neighborhood to add or remove it; picked ones have a coloured outline.`}>
+      note={mapMeasure.note}>
       <div className="mb-3">
         <GroupedSelect label="Colour by" param="map" path="/compare" current={measure} options={MAP_MEASURES}
           baseParams={{ ...baseParams, ...(slotsParam(slots) ? { ids: slotsParam(slots)! } : {}) }} />
       </div>
+      <p className="mb-2 text-sm font-medium">
+        {picked.length === 0 ? `Click up to ${COMPARE_MAX} neighborhoods to compare them.`
+          : picked.length < COMPARE_MAX ? `${picked.length} of ${COMPARE_MAX} selected (coloured outlines). Click to add or remove.`
+          : `${COMPARE_MAX} of ${COMPARE_MAX} selected (coloured outlines). Click one to remove it.`}
+      </p>
       <CompareMap list={list} slots={slots} baseParams={baseParams} heightClass={heightClass}
         measure={{ shades: mapMeasure.shades, legend: mapMeasure.legend, title: mapMeasure.legendTitle }} />
     </Card>
@@ -131,10 +144,6 @@ async function Compare({ searchParams }: { searchParams: SP }) {
     return (
       <>
         {header}
-        <p className="text-sm text-zinc-500">
-          Pick neighborhoods by typing a name above or clicking them on the map. Colour the map by a measure to find
-          neighborhoods worth comparing.
-        </p>
         {mapCard("h-[34rem]")}
         <TrendCard picked={[]} population={population} monthly={[]} city={city} scale={scale} noun={info.noun}
           countsHref={here({ scale: "count" })} />
@@ -143,10 +152,12 @@ async function Compare({ searchParams }: { searchParams: SP }) {
   }
 
   const ids = picked.map((p) => p.id);
-  const [monthly, typeStats, demographics] = await Promise.all([
+  const [monthly, typeStats, demographics, acs, svi] = await Promise.all([
     getCompareMonthly([...ids].sort((a, b) => a - b), cat, asOf),
     Promise.all(ids.map((id) => getTypeStats(id, cat, year))),
     Promise.all(ids.map((id) => getNsaDemographics(id))),
+    Promise.all(ids.map((id) => getNsaAcs(id))),
+    Promise.all(ids.map((id) => getNsaSvi(id))),
   ]);
 
   return (
@@ -165,6 +176,10 @@ async function Compare({ searchParams }: { searchParams: SP }) {
       <TypesCard picked={picked} stats={typeStats} summary={summary} year={year} scale={scale} label={info.label} />
 
       <DemographicsCard picked={picked} demographics={demographics} />
+
+      <AcsCard picked={picked} acs={acs} />
+
+      <SviCard picked={picked} svi={svi} />
     </>
   );
 }
@@ -177,7 +192,7 @@ function buildMapMeasure(measure: MapMeasureId, summary: YearRow[], prevSummary:
   const small = `Neighborhoods under ${MIN_POPULATION} residents are grey.`;
   if (isDemographic(measure)) {
     return { ...demographicShades(measure, extra as NsaDemo[]), title: label, legendTitle: label,
-      note: `From the city's neighborhood file (year of the figures not stated). ${small}` };
+      note: `From the city's neighborhood file (appears to be 2020 Census counts). ${small}` };
   }
   if (measure === "population") {
     return { ...populationShades(summary), title: "Residents", legendTitle: "Residents", note: "Residents per neighborhood." };
@@ -542,7 +557,7 @@ function DemographicsCard({ picked, demographics }: {
 
   return (
     <Card title="Who lives here"
-      note="From the city's neighborhood file (the year of these figures is not stated). Shares of residents, housing units, occupied homes or households.">
+      note="From the city's neighborhood file (appears to be 2020 Census counts). Shares of residents, housing units, occupied homes or households.">
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
@@ -591,5 +606,78 @@ function RaceBar({ d }: { d: DemoCounts }) {
         ) : null;
       })}
     </div>
+  );
+}
+
+// --- Census survey (ACS) and vulnerability index (SVI) ------------------------------
+
+type CensusRow = { label: string; note: string; cells: Cell[]; city: Cell };
+
+/** Table with one column per picked neighborhood plus Baltimore; `groups` without a name get no heading row. */
+function CensusTable({ picked, groups }: { picked: Picked[]; groups: { name?: string; rows: CensusRow[] }[] }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b border-zinc-200 dark:border-zinc-800">
+            <th className="py-2 pr-3" />
+            {picked.map((p) => <NsaHead key={p.id} p={p} />)}
+            <CityHead />
+          </tr>
+        </thead>
+        {groups.map((g, i) => (
+          <tbody key={g.name ?? i}>
+            {g.name && <tr><th colSpan={picked.length + 2} className="pt-3 pb-1 text-left font-semibold">{g.name}</th></tr>}
+            {g.rows.map((row) => (
+              <tr key={row.label} className="border-b border-zinc-100 align-top dark:border-zinc-900">
+                <th className="py-2 pr-3 text-left font-normal text-zinc-500">
+                  {row.label}<span className="ml-1 cursor-help text-zinc-400" title={row.note}>ⓘ</span>
+                </th>
+                {row.cells.map((c, j) => <ValueCell key={picked[j].id} c={c} />)}
+                <ValueCell c={row.city} muted />
+              </tr>
+            ))}
+          </tbody>
+        ))}
+      </table>
+    </div>
+  );
+}
+
+function AcsCard({ picked, acs }: { picked: Picked[]; acs: (NsaAcs | undefined)[] }) {
+  const any = acs.find((a) => a);
+  if (!any) return null;
+  const cell = (id: AcsId, v: AcsValue | undefined): Cell => !v || v.value === null ? { value: "—" } : {
+    value: fmtAcs(id, v),
+    sub: [v.moe === null ? "" : `± ${fmtAcsMargin(id, v.moe)}`, v.ok ? "" : "uncertain"].filter(Boolean).join(" · ") || undefined,
+  };
+  const groups = [...new Set(ACS_MEASURES.map((m) => m.group))].map((name) => ({
+    name,
+    rows: ACS_MEASURES.filter((m) => m.group === name).map((m) => ({
+      label: m.label, note: m.note, cells: picked.map((_, i) => cell(m.id, acs[i]?.nsa[m.id])), city: cell(m.id, any.city[m.id]),
+    })),
+  }));
+  return (
+    <Card title={`Income, housing and access, ${any.year - 4}–${any.year}`}
+      note={"Estimates based on the Census Bureau's American Community Survey. ± is the margin of error: if two neighborhoods' ranges " +
+        "overlap, they may not really differ. “Uncertain” = a large margin. — = no estimate (for example, under 100 households)."}>
+      <CensusTable picked={picked} groups={groups} />
+    </Card>
+  );
+}
+
+function SviCard({ picked, svi }: { picked: Picked[]; svi: (NsaSvi | undefined)[] }) {
+  const any = svi.find((s) => s);
+  if (!any) return null;
+  const rows = SVI_SCORES.map((s) => ({
+    label: s.label, note: s.note,
+    cells: picked.map((_, i) => ({ value: fmtSvi(svi[i]?.nsa[s.id] ?? null) })), city: { value: fmtSvi(any.city[s.id]) },
+  }));
+  return (
+    <Card title={`Social Vulnerability Index, ${any.year}`}
+      note={"CDC/ATSDR score from 0 (least vulnerable) to 1 (most), ranked against Maryland's census tracts. Approximate: each neighborhood " +
+        "is the average of its tracts, so small differences mean little and neighborhoods in the same tract score the same."}>
+      <CensusTable picked={picked} groups={[{ rows }]} />
+    </Card>
   );
 }

@@ -2,6 +2,7 @@
 // shares or 311 outcomes into per-neighborhood colours + legend + hover text.
 import "server-only";
 import type { Shade } from "@/components/NsaChoropleth";
+import { ACS_MEASURES, fmtAcs, fmtAcsMargin, fmtAcsNumber, type AcsId, type AcsRow } from "@/lib/acs-data";
 import { shade, type Legend, type MetricId } from "@/lib/choropleth";
 import {
   DEMOGRAPHICS, OUTCOMES, RACE_GROUPS, largestGroup, nsaOutcome, raceBreakdown, shown,
@@ -9,6 +10,7 @@ import {
 } from "@/lib/equity-data";
 import { fmtChange, fmtHours, fmtInt } from "@/lib/format";
 import { MIN_SPEED_TIMED_TYPE, type NsaMedian, type NsaYearRow } from "@/lib/neighborhood-data";
+import { SVI_MEASURES, fmtSvi, type SviRow } from "@/lib/svi-data";
 import { CITY } from "@/lib/type-ranking-data";
 
 export type MapShades = { shades: Record<number, Shade>; legend: Legend };
@@ -44,6 +46,35 @@ export function demographicShades(demo: DemoId, rows: NsaDemo[]): MapShades {
   const { colors, legend } = shade(values, "population", fmt);
   for (const [id, x] of values) {
     if (x !== null && colors.has(id)) shades[id] = { color: colors.get(id)!, label: fmt(x) };
+  }
+  return { shades, legend };
+}
+
+/** An ACS measure, with its margin of error on hover. Large margins are marked uncertain (striped on the map). */
+export function acsShades(id: AcsId, rows: AcsRow[]): MapShades {
+  const label = (r: AcsRow) =>
+    `${fmtAcs(id, r)}${r.moe === null ? "" : ` ± ${fmtAcsMargin(id, r.moe)}`}${r.ok ? "" : " (uncertain)"}`;
+  const values = new Map(rows.map((r) => [r.nsaId, shown(r.population) ? r.value : null]));
+  const { colors, legend } = shade(values, "population", (x) => fmtAcsNumber(id, x), true);
+  const shades: Record<number, Shade> = {};
+  for (const r of rows) {
+    const x = values.get(r.nsaId) ?? null;
+    if (x !== null && colors.has(r.nsaId)) {
+      shades[r.nsaId] = { color: colors.get(r.nsaId)!, label: label(r), uncertain: !r.ok };
+    }
+  }
+  return { shades, legend };
+}
+
+/** A Social Vulnerability Index score (overall or one theme), 0 (least vulnerable) to 1 (most). */
+export function sviShades(rows: SviRow[]): MapShades {
+  const values = new Map(rows.map((r) => [r.nsaId, shown(r.population) ? r.value : null]));
+  const { colors, legend } = shade(values, "population", fmtSvi, true);
+  const shades: Record<number, Shade> = {};
+  for (const [id, x] of values) {
+    if (x !== null && colors.has(id)) {
+      shades[id] = { color: colors.get(id)!, label: `${fmtSvi(x)}, higher than about ${pct(x)} of Maryland census tracts` };
+    }
   }
   return { shades, legend };
 }
@@ -112,6 +143,8 @@ export const MAP_MEASURES = [
   { id: "change", label: "Change vs. previous year", group: "311 requests" },
   ...DEMOGRAPHICS.map((d) => ({ id: d.id, label: d.label, group: "Who lives here" })),
   { id: "population", label: "Residents", group: "Who lives here" },
+  ...ACS_MEASURES.map((m) => ({ id: m.id, label: m.label, group: "Census survey (ACS)" })),
+  ...SVI_MEASURES.map((m) => ({ id: m.id, label: m.label, group: "Vulnerability index (CDC)" })),
 ] as const;
 export type MapMeasureId = (typeof MAP_MEASURES)[number]["id"];
 

@@ -29,7 +29,7 @@ export default function CompareMap({ list, slots, baseParams, measure, heightCla
     for (const n of list) {
       const s = measure.shades[n.id];
       const action = outlines[n.id] ? "click to remove" : full ? `remove one to add another (max ${COMPARE_MAX})` : "click to add";
-      shades[n.id] = { color: s?.color ?? NO_DATA, label: `${s?.label ?? "not shown"} · ${action}` };
+      shades[n.id] = { color: s?.color ?? NO_DATA, label: `${s?.label ?? "not shown"} · ${action}`, uncertain: s?.uncertain };
     }
     return { shades, outlines };
   }, [list, slots, full, measure.shades]);
