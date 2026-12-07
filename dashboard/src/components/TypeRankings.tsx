@@ -2,6 +2,7 @@
 // and slowest to close (by median). Used on the Overview, the Neighborhoods page
 // (citywide) and each neighborhood page (with "vs. city" columns).
 import type { ReactNode } from "react";
+import { RowNumber, SortBody, SortTable, SortTh } from "@/components/SortTable";
 import { Card, Change, Pills } from "@/components/ui";
 import { fmtHours, fmtInt } from "@/lib/format";
 import type { TypeStat } from "@/lib/type-ranking-data";
@@ -23,7 +24,9 @@ type Props = {
   summary?: ReactNode; // shown above the tables (e.g. comparison tiles)
 };
 
-type Col = [header: string, cell: (s: TypeStat) => ReactNode, tip?: string];
+// value = what the column sorts by (null shows "—"); show = how it looks.
+type Col = { head: string; value: (s: TypeStat) => number | null; show: (x: number) => ReactNode; tip?: string };
+const showChange = (x: number) => <Change x={x} />;
 
 export default function TypeRankings(p: Props) {
   const { stats, year, years, currentYear, minTimed, compare } = p;
@@ -36,22 +39,22 @@ export default function TypeRankings(p: Props) {
 
   // "vs. city" helpers (neighborhood pages only).
   const perResident = compare && compare.population !== null && compare.population >= MIN_POP
-    ? (s: TypeStat) => s.cityN > 0
-      ? <Change x={(s.n / compare.population!) / (s.cityN / compare.cityPopulation) - 1} /> : "—"
+    ? (s: TypeStat) => (s.cityN > 0 ? (s.n / compare.population!) / (s.cityN / compare.cityPopulation) - 1 : null)
     : null;
   const timeVsCity = (s: TypeStat) => s.cityMedianHrs !== null && s.medianHrs !== null
-    ? <Change x={(s.medianHrs + 1) / (s.cityMedianHrs + 1) - 1} /> : "—";
+    ? (s.medianHrs + 1) / (s.cityMedianHrs + 1) - 1 : null;
 
   const freqCols: Col[] = [
-    ["Requests", (s) => fmtInt(s.n)],
-    ...(compare
-      ? [["vs. city", perResident ?? (() => "—"),
-        "Requests per resident compared with all neighborhoods (red = more requests here)"] as Col]
-      : [["Median close", (s) => (s.medianHrs === null ? "—" : fmtHours(s.medianHrs))] as Col]),
+    { head: "Requests", value: (s) => s.n, show: fmtInt },
+    compare
+      ? { head: "vs. city", value: perResident ?? (() => null), show: showChange,
+        tip: "Requests per resident compared with all neighborhoods (red = more requests here)" }
+      : { head: "Median close", value: (s) => s.medianHrs, show: fmtHours },
   ];
   const speedCols = (second: Col): Col[] => [
-    ["Median", (s) => fmtHours(s.medianHrs!)],
-    compare ? ["vs. city", timeVsCity, "Median close time compared with the same type citywide (red = slower here)"] : second,
+    { head: "Median", value: (s) => s.medianHrs, show: fmtHours },
+    compare ? { head: "vs. city", value: timeVsCity, show: showChange,
+      tip: "Median close time compared with the same type citywide (red = slower here)" } : second,
   ];
 
   const note =
@@ -70,49 +73,53 @@ export default function TypeRankings(p: Props) {
       </div>
       {p.summary}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <RankTable title="Most frequent" rows={frequent} cols={freqCols} />
-        <RankTable title="Fastest to close" rows={fastest}
-          cols={speedCols(["Closed", (s) => fmtInt(s.nTimed)])} showClosed={!!compare} />
-        <RankTable title="Slowest to close" rows={slowest}
-          cols={speedCols(["90% within", (s) => (s.p90Hrs === null ? "—" : fmtHours(s.p90Hrs))])} showClosed={!!compare} />
+        <RankTable title="Most frequent" rows={frequent} cols={freqCols} dir="desc" />
+        <RankTable title="Fastest to close" rows={fastest} dir="asc"
+          cols={speedCols({ head: "Closed", value: (s) => s.nTimed, show: fmtInt })} showClosed={!!compare} />
+        <RankTable title="Slowest to close" rows={slowest} dir="desc"
+          cols={speedCols({ head: "90% within", value: (s) => s.p90Hrs, show: fmtHours })} showClosed={!!compare} />
       </div>
     </Card>
   );
 }
 
-function RankTable({ title, rows, cols, showClosed }:
-  { title: string; rows: TypeStat[]; cols: Col[]; showClosed?: boolean }) {
+/** Rows come sorted by the first column, in direction `dir`. */
+function RankTable({ title, rows, cols, dir, showClosed }:
+  { title: string; rows: TypeStat[]; cols: Col[]; dir: "asc" | "desc"; showClosed?: boolean }) {
   return (
     <div>
       <h3 className="mb-1 text-sm font-semibold">{title} <span className="font-normal text-zinc-500">({rows.length})</span></h3>
       {rows.length === 0 ? <p className="text-sm text-zinc-500">Not enough data.</p> : (
         <div className="max-h-[26rem] overflow-y-auto">
-        <table className="w-full text-sm">
+        <SortTable initial={{ id: cols[0].head, dir }}>
           <thead className="sticky top-0 bg-white dark:bg-zinc-950">
             <tr className="border-b border-zinc-200 text-left text-zinc-500 dark:border-zinc-800">
-              <th className="py-1 pr-2">#</th><th className="pr-2">Type</th>
-              {cols.map(([h, , tip]) => (
-                <th key={h} title={tip} className={`pr-2 text-right last:pr-0 ${tip ? "cursor-help underline decoration-dotted" : ""}`}>{h}</th>
+              <th className="py-1 pr-2">#</th><SortTh id="type" text className="pr-2">Type</SortTh>
+              {cols.map((c) => (
+                <SortTh key={c.head} id={c.head} title={c.tip} className="pr-2 text-right last:pr-0">{c.head}</SortTh>
               ))}
             </tr>
           </thead>
-          <tbody>
-            {rows.map((s, i) => (
-              <tr key={s.type} className="border-b border-zinc-100 align-top dark:border-zinc-900">
-                <td className="py-1 pr-2 text-zinc-400 tabular-nums">{i + 1}</td>
+          <SortBody rows={rows.map((s) => ({
+            key: s.type,
+            sort: { type: s.type, ...Object.fromEntries(cols.map((c) => [c.head, c.value(s)])) },
+            row: (
+              <tr className="border-b border-zinc-100 align-top dark:border-zinc-900">
+                <td className="py-1 pr-2 text-zinc-400 tabular-nums"><RowNumber /></td>
                 <td className="pr-2">
                   {s.type}
                   <div className="text-xs text-zinc-500">
                     {s.department}{showClosed ? ` · ${fmtInt(s.nTimed)} closed` : ""}
                   </div>
                 </td>
-                {cols.map(([h, f]) => (
-                  <td key={h} className="whitespace-nowrap pr-2 text-right tabular-nums last:pr-0">{f(s)}</td>
-                ))}
+                {cols.map((c) => {
+                  const x = c.value(s);
+                  return <td key={c.head} className="whitespace-nowrap pr-2 text-right tabular-nums last:pr-0">{x === null ? "—" : c.show(x)}</td>;
+                })}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            ),
+          }))} />
+        </SortTable>
         </div>
       )}
     </div>

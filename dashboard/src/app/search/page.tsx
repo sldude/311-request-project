@@ -7,6 +7,7 @@
 // matches the address list (mv_addresses), then only the chosen address's requests are read.
 import Link from "next/link";
 import { Suspense } from "react";
+import { SortBody, SortTable, SortTh } from "@/components/SortTable";
 import { Card, href } from "@/components/ui";
 import { normalizeAddress, parseRequestNumber } from "@/lib/address";
 import { fmtHours } from "@/lib/format";
@@ -140,17 +141,18 @@ async function Search({ searchParams }: { searchParams: SP }) {
               : `${suggestions.length} addresses contain “${address}”.`}${nsa ? " Only addresses usually in the chosen neighborhood." : ""} Counts are all requests ever, before other filters.`}>
           {suggestions.length > 0 && (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <SortTable key={`${address}-${nsa}`}>
                 <thead>
                   <tr className="border-b border-zinc-200 text-left text-zinc-500 dark:border-zinc-800">
-                    <th className="py-1 pr-3">Address</th><th className="pr-3">Neighborhood</th>
-                    <th className="pr-3 text-right">Requests</th><th className="pr-3 text-right">Open</th>
-                    <th className="text-right">Latest</th>
+                    <SortTh id="address" text className="py-1 pr-3">Address</SortTh><SortTh id="nsa" text className="pr-3">Neighborhood</SortTh>
+                    <SortTh id="n" className="pr-3 text-right">Requests</SortTh><SortTh id="open" className="pr-3 text-right">Open</SortTh>
+                    <SortTh id="last" className="text-right">Latest</SortTh>
                   </tr>
                 </thead>
-                <tbody>
-                  {suggestions.map((s) => (
-                    <tr key={s.key} className="border-b border-zinc-100 dark:border-zinc-900">
+                <SortBody rows={suggestions.map((s) => ({
+                  key: s.key, sort: { address: s.key, nsa: s.nsaName, n: s.n, open: s.open, last: s.last },
+                  row: (
+                    <tr className="border-b border-zinc-100 dark:border-zinc-900">
                       <td className="py-1 pr-3">
                         <Link href={href("/search", { ...filtersKept, addr: s.key })}
                           className="text-blue-700 hover:underline dark:text-blue-400">{s.key}</Link>
@@ -161,9 +163,9 @@ async function Search({ searchParams }: { searchParams: SP }) {
                       <td className="pr-3 text-right tabular-nums">{s.open.toLocaleString("en-US")}</td>
                       <td className="whitespace-nowrap text-right tabular-nums">{s.last}</td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  ),
+                }))} />
+              </SortTable>
             </div>
           )}
         </Card>
@@ -188,20 +190,24 @@ async function Search({ searchParams }: { searchParams: SP }) {
       {result && (
         <Card title={result.rows.length === 0 ? "No matching requests"
           : `${result.more ? `${PAGE_SIZE}+` : result.rows.length} ${result.rows.length === 1 ? "request" : "requests"}${before ? " (older results)" : ""}`}
-          note={chosen ? `Requests at ${chosen} (addresses are standardized, e.g. STREET → ST). Newest first.` : "Newest first."}>
+          note={`${chosen ? `Requests at ${chosen} (addresses are standardized, e.g. STREET → ST). ` : ""}Newest first.` +
+            (result.more || before ? " Clicking a column heading sorts the rows on this page only, not all matches." : "")}>
           {result.rows.length > 0 && (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <SortTable key={JSON.stringify([keep, before])} initial={{ id: "created", dir: "desc" }}>
                 <thead>
                   <tr className="border-b border-zinc-200 text-left text-zinc-500 dark:border-zinc-800">
-                    <th className="py-1 pr-3">Number</th><th className="pr-3">Type</th><th className="pr-3">Address</th>
-                    <th className="pr-3">Neighborhood</th><th className="pr-3">Created</th><th className="pr-3">Status</th>
-                    <th className="text-right">Time to close</th>
+                    <SortTh id="num" text className="py-1 pr-3">Number</SortTh><SortTh id="type" text className="pr-3">Type</SortTh>
+                    <SortTh id="address" text className="pr-3">Address</SortTh><SortTh id="nsa" text className="pr-3">Neighborhood</SortTh>
+                    <SortTh id="created" text first="desc" className="pr-3">Created</SortTh><SortTh id="status" text className="pr-3">Status</SortTh>
+                    <SortTh id="hrs" className="text-right">Time to close</SortTh>
                   </tr>
                 </thead>
-                <tbody>
-                  {result.rows.map((r) => (
-                    <tr key={r.num} className="border-b border-zinc-100 align-top dark:border-zinc-900">
+                <SortBody rows={result.rows.map((r) => ({
+                  key: r.num,
+                  sort: { num: r.num, type: r.type, address: r.address, nsa: r.nsaName, created: r.created, status: r.status, hrs: r.closeHrs },
+                  row: (
+                    <tr className="border-b border-zinc-100 align-top dark:border-zinc-900">
                       <td className="whitespace-nowrap py-1 pr-3">
                         <Link href={`/requests/${r.num}`} className="text-blue-700 hover:underline dark:text-blue-400">{r.num}</Link>
                       </td>
@@ -219,9 +225,9 @@ async function Search({ searchParams }: { searchParams: SP }) {
                       </td>
                       <td className="whitespace-nowrap text-right tabular-nums">{r.closeHrs === null ? "—" : fmtHours(r.closeHrs)}</td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  ),
+                }))} />
+              </SortTable>
             </div>
           )}
           {(result.more || before) && (

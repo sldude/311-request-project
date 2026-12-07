@@ -376,3 +376,43 @@ export async function getNsaYearSummary(cat: CategoryId, year: number, group: st
     [cat, year, group],
   );
 }
+
+export type NsaMedian = { nsaId: number; timed: number; medianHrs: number }; // nsaId 0 = citywide
+
+/**
+ * Exact median close time (hours) of ONE type group, per neighborhood and citywide, for
+ * requests created in `year`. Most groups have a single request type in a given year, whose
+ * median is stored. Medians of several types can't be combined, so groups that mix types
+ * (e.g. trash can issues) are computed from the requests themselves (a few seconds, then cached).
+ */
+export async function getNsaMedians(cat: CategoryId, year: number, group: string): Promise<NsaMedian[]> {
+  "use cache";
+  cacheLife("hours");
+  const types = (await query<{ t: string }>(
+    `SELECT sr_type AS t FROM mv_close_time_stats ${CAT_JOIN}
+     WHERE nsa_id = 0 AND year = $2 AND sr_type <> '(all)' AND ${CAT_WHERE} AND coalesce(c.type_group, sr_type) = $3`,
+    [cat, year, group])).map((r) => r.t);
+  if (types.length === 0) return [];
+  if (types.length === 1) {
+    return query<NsaMedian>(
+      `SELECT nsa_id::int AS "nsaId", n_timed::int AS timed, median_hrs::float8 AS "medianHrs"
+       FROM mv_close_time_stats WHERE sr_type = $1 AND year = $2 AND nsa_id IS NOT NULL`,
+      [types[0], year]);
+  }
+  // Same "usable close time" rules as close_hrs in pipeline/dashboard_setup.py.
+  const source = (table: string, nsa: string) =>
+    `SELECT ${nsa} AS nsa_id, extract(epoch FROM close_date - created_date)::float8 / 3600 AS hrs
+     FROM ${table}
+     WHERE NOT is_deleted AND sr_type = ANY($1::text[])
+       AND created_date >= make_date($2::int, 1, 1)::timestamp AT TIME ZONE 'America/New_York'
+       AND created_date < make_date($2::int + 1, 1, 1)::timestamp AT TIME ZONE 'America/New_York'
+       AND sr_status LIKE 'Closed%' AND sr_status NOT LIKE '%Duplicate%' AND sr_status NOT LIKE '%Transferred%'
+       AND close_date >= created_date AND close_date <= now()`;
+  return query<NsaMedian>(
+    `SELECT (CASE WHEN grouping(nsa_id) = 1 THEN 0 ELSE nsa_id END)::int AS "nsaId", count(*)::int AS timed,
+            percentile_cont(0.5) WITHIN GROUP (ORDER BY hrs) AS "medianHrs"
+     FROM (${source("requests", "nsa_id")} UNION ALL ${source("requests_no_location", "NULL::smallint")}) t
+     GROUP BY GROUPING SETS ((nsa_id), ())
+     HAVING grouping(nsa_id) = 1 OR nsa_id IS NOT NULL`,
+    [types, year]);
+}

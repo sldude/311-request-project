@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import TypeCatalog from "@/components/TypeCatalog";
 import { getAboutStats, getTypeCatalog } from "@/lib/about-data";
-import { CATEGORIES } from "@/lib/categories";
+import { CATEGORIES, type CategoryId } from "@/lib/categories";
 import { fmtDate, fmtInt, fmtPct } from "@/lib/format";
 import { MIN_POPULATION } from "@/lib/neighborhood-data";
 
@@ -24,6 +24,15 @@ const SECTIONS = [
   ["how", "How the numbers are built"],
   ["sharing", "Using and sharing"],
 ] as const;
+
+const CATEGORY_ABOUT: Record<Exclude<CategoryId, "all">, string> = {
+  complaint: "Problems reported by the public. The default view on most pages.",
+  service: "Asking for a service, such as a bulk trash pickup.",
+  city_initiated: "Work logged by city crews themselves.",
+  info: "Questions answered by the 311 call center.",
+  admin: "Billing, tickets, refunds and records requests.",
+};
+const CATEGORY_LIST = CATEGORIES.flatMap((c) => (c.id === "all" ? [] : [{ id: c.id, label: c.label, about: CATEGORY_ABOUT[c.id] }]));
 
 export default function AboutPage() {
   return (
@@ -78,9 +87,6 @@ async function About() {
   const [s, types] = await Promise.all([getAboutStats(), getTypeCatalog()]);
   const located = s.total - s.noLocation;
   const outside = located - s.inNeighborhood;
-  const catCounts = CATEGORIES.filter((c) => c.id !== "all").map((c) => ({
-    ...c, n: types.filter((t) => t.category === c.id).length,
-  }));
 
   return (
     <>
@@ -146,6 +152,7 @@ async function About() {
             ["Time ranges", "Close times are grouped as: under 4 hours, 4–24 hours, 1–2 days, 2–7 days, 1–2 weeks, 2–4 weeks, 1–3 months, and over 3 months. Medians shown for departments on the Performance page are estimated from these ranges; medians for individual request types are exact."],
             ["Requests per 1,000 residents", `Requests in a neighborhood divided by its population, times 1,000. Neighborhoods with fewer than ${fmtInt(MIN_POPULATION)} residents aren't rated this way, because a handful of requests would swing the rate wildly.`],
             ["Close time vs. city", "For each request type, a neighborhood's typical (median) close time is compared with the citywide typical time for the same type, and the comparisons are combined. So a neighborhood isn't rated slow just because it has more of the slow kinds of requests. The typical neighborhood comes out somewhat slower than the city, because instant bulk closures (see below) pull the citywide medians down."],
+            ["Median close time", "The middle close time: half of the closed requests took less time, half took longer. Unlike an average, it isn't pulled up by a few requests that stayed open for months. The Neighborhoods and Equity maps offer it once a single request type is selected, because over all types it would mostly show which neighborhoods have more of the slow kinds of requests."],
             ["Share vs. city", "How common a request type is in a neighborhood compared with the city as a whole. 2× means it makes up twice as large a share of that neighborhood's requests as it does citywide."],
             ["Dates and times", "All dates, months, weekdays and hours use Baltimore local time. The current year is always incomplete, so pages that compare close times default to the last full year: requests that are slow to close are still open, which makes the current year look faster than it will end up."],
           ].map(([term, text]) => (
@@ -218,12 +225,11 @@ async function About() {
 
       <Section id="types" title="Request types">
         <p>
-          All {types.length} request types and how the dashboard classifies them:{" "}
-          {catCounts.map((c, i) => (
-            <span key={c.id}>{i > 0 && ", "}{c.n} {c.label.toLowerCase()}</span>
-          ))}. The classification was reviewed by hand; the department comes from the agency recorded in the data.
+          All {types.length} request types, sorted into the same categories as the buttons at the top of the other
+          pages. To find one, look up its category here, then pick that category on the page you&apos;re using. The
+          categories were reviewed by hand; the department comes from the agency recorded in the data.
         </p>
-        <TypeCatalog rows={types} categories={CATEGORIES.filter((c) => c.id !== "all").map((c) => ({ id: c.id, label: c.label }))} />
+        <TypeCatalog rows={types} categories={CATEGORY_LIST} />
       </Section>
 
       <Section id="how" title="How the numbers are built">

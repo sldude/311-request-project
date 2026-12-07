@@ -7,10 +7,12 @@ import LinkedMaps, { type MapSide } from "@/components/LinkedMaps";
 import TypeSelect from "@/components/TypeSelect";
 import { Card, CategoryFilter, Pills, href } from "@/components/ui";
 import { categoryInfo, parseCategory } from "@/lib/categories";
-import { DEMOGRAPHICS, OUTCOMES, getDemographics, parseDemo, parseOutcome } from "@/lib/equity-data";
+import { DEMOGRAPHICS, equityOutcomes, getDemographics, parseDemo, parseEquityOutcome } from "@/lib/equity-data";
 import { fmtDate, fmtInt } from "@/lib/format";
-import { demographicShades, outcomeShades } from "@/lib/map-shades";
-import { MIN_POPULATION, getAsOf, getNsaYearSummary, getTypeGroupOptions } from "@/lib/neighborhood-data";
+import { demographicShades, medianShades, outcomeShades } from "@/lib/map-shades";
+import {
+  MIN_POPULATION, MIN_SPEED_TIMED_TYPE, getAsOf, getNsaMedians, getNsaYearSummary, getTypeGroupOptions,
+} from "@/lib/neighborhood-data";
 import { YEAR_CHOICES, getYears, pickYear } from "@/lib/type-ranking-data";
 
 type SP = Promise<Record<string, string | string[] | undefined>>;
@@ -31,7 +33,6 @@ async function Equity({ searchParams }: { searchParams: SP }) {
   const cat = parseCategory(sp.category);
   const info = categoryInfo(cat);
   const demo = parseDemo(sp.x);
-  const outcome = parseOutcome(sp.y);
   const [asOf, years, options, demoRows] = await Promise.all([
     getAsOf(), getYears(), getTypeGroupOptions(cat), getDemographics(),
   ]);
@@ -39,7 +40,11 @@ async function Equity({ searchParams }: { searchParams: SP }) {
   const year = pickYear(sp.year, years, currentYear);
   // Only accept a type that exists in this category (e.g. after switching category).
   const type = options.some((o) => o.group === first(sp.type)) ? first(sp.type)! : null;
-  const rows = await getNsaYearSummary(cat, year, type);
+  const outcome = parseEquityOutcome(sp.y, type !== null);
+  const [rows, medians] = await Promise.all([
+    getNsaYearSummary(cat, year, type),
+    outcome === "median" && type ? getNsaMedians(cat, year, type) : [],
+  ]);
   const partial = year === currentYear;
 
   const link = (over: Record<string, string | number | undefined>) =>
@@ -53,8 +58,10 @@ async function Equity({ searchParams }: { searchParams: SP }) {
   const left = demographicShades(demo, demoRows);
 
   // Right map
-  const outcomeLabel = OUTCOMES.find((o) => o.id === outcome)!.label;
-  const { shades: rightShades, legend } = outcomeShades(outcome, rows, type !== null);
+  const outcomes = equityOutcomes(type !== null);
+  const outcomeLabel = outcomes.find((o) => o.id === outcome)!.label;
+  const { shades: rightShades, legend } = outcome === "median"
+    ? medianShades(medians, rows) : outcomeShades(outcome, rows, type !== null);
 
   const leftSide: MapSide = {
     title: "Who lives here",
@@ -64,8 +71,13 @@ async function Equity({ searchParams }: { searchParams: SP }) {
   };
   const rightSide: MapSide = {
     title: `311 outcome: ${type ?? info.noun}, ${year}${partial ? " so far" : ""}`,
-    controls: <Pills label="Outcome" current={outcome} link={(y) => link({ y })}
-      options={OUTCOMES.map((o) => [o.id, o.label] as const)} />,
+    controls: (
+      <div className="space-y-1">
+        <Pills label="Outcome" current={outcome} link={(y) => link({ y })}
+          options={outcomes.map((o) => [o.id, o.label] as const)} />
+        {!type && <p className="text-xs text-zinc-500">Pick a request type to also map median close time.</p>}
+      </div>
+    ),
     shades: rightShades, legend, legendTitle: outcomeLabel,
   };
   const names = Object.fromEntries(rows.map((r) => [r.nsaId, r.name]));
@@ -115,6 +127,9 @@ async function Equity({ searchParams }: { searchParams: SP }) {
             citywide. &ldquo;% closed within 1 week&rdquo; and &ldquo;% still open&rdquo; are <i>not</i> adjusted, so a
             neighborhood with many slow kinds of requests (housing inspections, dirty alleys) looks worse even if each
             request is handled as fast as elsewhere. Pick a single request type to compare like with like.</li>
+          <li><b>Median close time</b> is the middle value: half of the closed requests took less time, half took longer.
+            It needs a single request type, because over all types it would mostly show which neighborhoods report more
+            of the slow kinds. Neighborhoods with under {MIN_SPEED_TIMED_TYPE} closed requests of the type are grey.</li>
           <li><b>Race:</b> the largest of four groups (Black, white, Asian, other / multiracial); full colour = a majority,
             light = largest but under 50%. Hispanic/Latino residents can be of any race, so they have their own map.</li>
           <li><b>Demographics</b> come from the city&apos;s neighborhood file; the year of those figures is not stated.

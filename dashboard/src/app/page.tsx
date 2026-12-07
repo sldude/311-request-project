@@ -1,6 +1,7 @@
 // Overview page ("/"). The category comes from the URL (?category=service), so
 // every view of the page is shareable/bookmarkable.
 import { Suspense } from "react";
+import { SortBody, SortTable, SortTh } from "@/components/SortTable";
 import TrendChart from "@/components/TrendChart";
 import TypeRankings from "@/components/TypeRankings";
 import { Card, CategoryFilter, Change, GAP_NOTE, MIN_PREV, NewBadge, Tile, href } from "@/components/ui";
@@ -72,17 +73,19 @@ async function Overview({ searchParams }: { searchParams: SP }) {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
         {/* Top type groups */}
         <Card title={`Top request types, ${year} so far`} className="lg:col-span-3"
-          note="Request types the city renamed over the years are combined into one group.">
-          <table className="w-full text-sm">
+          note={`The ${groups.length} most common. Request types the city renamed over the years are combined into one group.`}>
+          <SortTable initial={{ id: "n", dir: "desc" }}>
             <thead>
               <tr className="border-b border-zinc-200 text-left text-zinc-500 dark:border-zinc-800">
-                <th className="py-1 pr-3">Type</th><th className="pr-3">Department</th>
-                <th className="pr-3 text-right">{year}</th><th className="text-right">vs. last year</th>
+                <SortTh id="type" text className="py-1 pr-3">Type</SortTh><SortTh id="dept" text className="pr-3">Department</SortTh>
+                <SortTh id="n" className="pr-3 text-right">{year}</SortTh><SortTh id="change" className="text-right">vs. last year</SortTh>
               </tr>
             </thead>
-            <tbody>
-              {groups.map((g) => (
-                <tr key={g.group} className="border-b border-zinc-100 dark:border-zinc-900">
+            <SortBody rows={groups.map((g) => ({
+              key: g.group,
+              sort: { type: g.group, dept: g.department, n: g.ytd, change: g.prevYtd < MIN_PREV ? null : g.ytd / g.prevYtd - 1 },
+              row: (
+                <tr className="border-b border-zinc-100 dark:border-zinc-900">
                   <td className="py-1 pr-3">
                     {g.group}
                     {g.nTypes > 1 && <span className="ml-1 text-xs text-zinc-400">({g.nTypes} types)</span>}
@@ -97,9 +100,9 @@ async function Overview({ searchParams }: { searchParams: SP }) {
                     )}
                   </td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              ),
+            }))} />
+          </SortTable>
         </Card>
 
         {/* Departments */}

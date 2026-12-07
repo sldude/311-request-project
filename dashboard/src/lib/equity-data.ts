@@ -90,9 +90,16 @@ export const OUTCOMES = [
 ] as const;
 export type OutcomeId = (typeof OUTCOMES)[number]["id"];
 
-export function parseOutcome(v: string | string[] | undefined): OutcomeId {
+/** Equity page only: median close time (hours), offered when a single request type is picked. */
+const MEDIAN_OUTCOME = { id: "median", label: "Median close time" } as const;
+export type EquityOutcomeId = OutcomeId | typeof MEDIAN_OUTCOME.id;
+
+export const equityOutcomes = (hasType: boolean): { id: EquityOutcomeId; label: string }[] =>
+  OUTCOMES.flatMap<{ id: EquityOutcomeId; label: string }>((o) => (o.id === "speed" && hasType ? [o, MEDIAN_OUTCOME] : [o]));
+
+export function parseEquityOutcome(v: string | string[] | undefined, hasType: boolean): EquityOutcomeId {
   const s = Array.isArray(v) ? v[0] : v;
-  return OUTCOMES.find((o) => o.id === s)?.id ?? "speed";
+  return equityOutcomes(hasType).find((o) => o.id === s)?.id ?? "speed";
 }
 
 const MIN_N = 20; // requests needed for % open / % within a week to mean something

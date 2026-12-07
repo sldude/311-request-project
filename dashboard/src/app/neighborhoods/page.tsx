@@ -1,17 +1,18 @@
 // /neighborhoods: citywide map of the 279 neighborhoods + ranking table.
-// URL: ?category=…&type=<type group>&metric=rate|count|lq|change
+// URL: ?category=…&type=<type group>&metric=<id from METRICS in lib/choropleth.ts>&year=…
 import Link from "next/link";
 import { Suspense } from "react";
 import NeighborhoodRankings from "@/components/NeighborhoodRankings";
 import NsaChoropleth, { type Shade } from "@/components/NsaChoropleth";
+import { RowNumber, SortBody, SortTable, SortTh } from "@/components/SortTable";
 import TypeRankings from "@/components/TypeRankings";
 import TypeSelect from "@/components/TypeSelect";
 import { Card, CategoryFilter, Change, GAP_NOTE, MIN_PREV, NewBadge, Pills, href } from "@/components/ui";
 import { categoryInfo, parseCategory } from "@/lib/categories";
 import { fmtLq, fmtRate, metricsFor, parseMetric, shade } from "@/lib/choropleth";
-import { fmtChange, fmtDate, fmtInt } from "@/lib/format";
+import { fmtChange, fmtDate, fmtHours, fmtInt } from "@/lib/format";
 import {
-  MIN_POPULATION, MIN_SPEED_TIMED, MIN_SPEED_TIMED_TYPE, getAsOf, getNsaRanking, getNsaYearSummary,
+  MIN_POPULATION, MIN_SPEED_TIMED, MIN_SPEED_TIMED_TYPE, getAsOf, getNsaMedians, getNsaRanking, getNsaYearSummary,
   getTypeGroupOptions, type NsaRow, type NsaYearRow,
 } from "@/lib/neighborhood-data";
 import { CITY, YEAR_CHOICES, getTypeStats, getYears, pickYear } from "@/lib/type-ranking-data";
@@ -49,13 +50,17 @@ async function Neighborhoods({ searchParams }: { searchParams: SP }) {
   const year = asOf.slice(0, 4);
   const rankYear = pickYear(sp.year, years, Number(year));
   const yearParam = first(sp.year) ? String(rankYear) : undefined; // keep ?year= only if chosen
-  const [yearSummary, cityTypes, nowSummary, speedSummary] = await Promise.all([
+  const [yearSummary, cityTypes, nowSummary, speedSummary, medians] = await Promise.all([
     getNsaYearSummary(cat, rankYear), getTypeStats(CITY, cat, rankYear),
     // Map: open/closed counts for this year so far, close speed for the picked year (both for the chosen type).
     getNsaYearSummary(cat, Number(year), type), getNsaYearSummary(cat, rankYear, type),
+    // Only when mapped: for a few type groups this reads the requests themselves.
+    metric === "median" && type ? getNsaMedians(cat, rankYear, type) : [],
   ]);
   const nowBy = new Map<number, NsaYearRow>(nowSummary.map((r) => [r.nsaId, r]));
   const speedBy = new Map<number, NsaYearRow>(speedSummary.map((r) => [r.nsaId, r]));
+  const medianBy = new Map(medians.map((r) => [r.nsaId, r]));
+  const cityMedian = medianBy.get(CITY)?.medianHrs ?? null;
   const minSpeedTimed = type ? MIN_SPEED_TIMED_TYPE : MIN_SPEED_TIMED;
   const what = type ?? info.noun; // what's being counted, for labels
 
@@ -77,10 +82,15 @@ async function Neighborhoods({ searchParams }: { searchParams: SP }) {
     const x = speedBy.get(r.nsaId);
     return x && x.speedRatio !== null && x.speedTimed >= minSpeedTimed ? x.speedRatio - 1 : null;
   };
+  // Median close time in hours (only loaded for the "median" measure).
+  const median = (r: NsaRow) => {
+    const x = medianBy.get(r.nsaId);
+    return x && x.timed >= MIN_SPEED_TIMED_TYPE ? x.medianHrs : null;
+  };
   const value = (r: NsaRow) =>
     metric === "rate" ? rate(r) : metric === "count" ? r.ytd : metric === "lq" ? lq(r)
       : metric === "speed" ? speed(r) : metric === "open" ? open(r) : metric === "closed" ? closed(r)
-      : metric === "population" ? r.population : change(r);
+      : metric === "population" ? r.population : metric === "median" ? median(r) : change(r);
 
   const fmtValue = metric === "rate" ? fmtRate : fmtInt;
   const { colors, legend } = shade(new Map(rows.map((r) => [r.nsaId, value(r)])), metric, fmtValue);
@@ -99,6 +109,11 @@ async function Neighborhoods({ searchParams }: { searchParams: SP }) {
     parts.push(`${fmtInt(open(r))} open, ${fmtInt(closed(r))} closed`);
     const sp = speed(r);
     if (sp !== null) parts.push(`${rankYear} close time ${fmtChange(sp)} vs. city`);
+    const md = median(r);
+    if (md !== null) {
+      parts.push(`${rankYear} median close time ${fmtHours(md)}` +
+        (cityMedian === null ? "" : ` (citywide ${fmtHours(cityMedian)})`));
+    }
     shades[r.nsaId] = { color: c, label: parts.join(" · ") };
   }
 
@@ -119,13 +134,17 @@ async function Neighborhoods({ searchParams }: { searchParams: SP }) {
     speed: `Median close time of each request type here vs. the same type citywide, combined over the ` +
       `neighborhood's types: green = faster, red = slower (e.g. +30% = takes 30% longer). Requests created in ` +
       `${rankYear}; neighborhoods with under ${minSpeedTimed} closed ${type ? "requests of this type" : "requests"} are not shaded.`,
+    median: `Half of the closed requests took less time than this, half took longer (darker = longer). ` +
+      (cityMedian === null ? "" : `Citywide median: ${fmtHours(cityMedian)}. `) +
+      `Requests created in ${rankYear}; neighborhoods with under ${MIN_SPEED_TIMED_TYPE} closed requests of this type are not shaded.`,
     open: `${type ?? info.label} created this year that are still open (as of the last daily update). ` +
       "Raw counts: bigger neighborhoods naturally have more.",
     closed: `${type ?? info.label} created this year that have been closed. Raw counts: bigger neighborhoods naturally have more.`,
     population: "Residents per neighborhood, from the city's neighborhood (NSA) demographics. " +
       "Parks, cemeteries and industrial areas have few or none.",
   };
-  const mapPeriod = metric === "speed" ? String(rankYear) : `${year} so far`;
+  const usesRankYear = metric === "speed" || metric === "median";
+  const mapPeriod = usesRankYear ? String(rankYear) : `${year} so far`;
   const mapTitle = metric === "population" ? "Residents per neighborhood" : `${metricTitle}: ${what}, ${mapPeriod}`;
 
   return (
@@ -145,7 +164,7 @@ async function Neighborhoods({ searchParams }: { searchParams: SP }) {
           <TypeSelect options={options.map((o) => ({ group: o.group, n: o.ytd }))} current={type} allLabel={`All ${info.noun}`} path="/neighborhoods"
             baseParams={{ ...(cat === "complaint" ? {} : { category: cat }), metric, ...(yearParam ? { year: yearParam } : {}) }} />
           <Pills label="Map measure" options={metrics} current={metric} link={(m) => self({ metric: m })} />
-          {metric === "speed" && (
+          {usesRankYear && (
             <Pills label="Year" current={String(rankYear)} link={(y) => self({ year: y })}
               options={years.slice(0, YEAR_CHOICES).map((y) => [String(y), String(y) === year ? `${y} so far` : String(y)] as const)} />
           )}
@@ -153,27 +172,38 @@ async function Neighborhoods({ searchParams }: { searchParams: SP }) {
         <NsaChoropleth shades={shades} legend={legend} legendTitle={metricTitle} linkSuffix={detailSuffix} />
       </Card>
 
-      <Card title={`All neighborhoods, sorted by ${metricTitle.toLowerCase()}`}>
+      <Card title="All neighborhoods" note={`Starts in order of the map measure (${metricTitle}). Click a column heading to sort by it.`}>
         <div className="max-h-[32rem] overflow-y-auto">
-          <table className="w-full text-sm">
+          <SortTable key={`${metric}-${type}`} initial={{ id: metric, dir: "desc" }}>
             <thead className="sticky top-0 bg-white dark:bg-zinc-950">
               <tr className="border-b border-zinc-200 text-left text-zinc-500 dark:border-zinc-800">
-                <th className="py-1 pr-3">#</th><th className="pr-3">Neighborhood</th>
-                <th className="pr-3 text-right">Residents</th><th className="pr-3 text-right">{year}</th>
-                <th className="pr-3 text-right">Per 1,000</th>
-                {type && <th className="pr-3 text-right">Share vs. city</th>}
-                <th className="pr-3 text-right">vs. last year</th>
-                <th className="pr-3 text-right">Open</th>
-                <th className="pr-3 text-right" title={`Close time vs. city, requests created in ${rankYear}`}>Close time vs. city ({rankYear})</th>
-                {!type && <th>Most common type</th>}
+                <th className="py-1 pr-3">#</th><SortTh id="name" text className="pr-3">Neighborhood</SortTh>
+                <SortTh id="population" className="pr-3 text-right">Residents</SortTh><SortTh id="count" className="pr-3 text-right">{year}</SortTh>
+                <SortTh id="rate" className="pr-3 text-right">Per 1,000</SortTh>
+                {type && <SortTh id="lq" className="pr-3 text-right">Share vs. city</SortTh>}
+                <SortTh id="change" className="pr-3 text-right">vs. last year</SortTh>
+                <SortTh id="open" className="pr-3 text-right">Open</SortTh>
+                <SortTh id="speed" className="pr-3 text-right" title={`Close time vs. city, requests created in ${rankYear}`}>Close time vs. city ({rankYear})</SortTh>
+                {metric === "median" && (
+                  <SortTh id="median" className="pr-3 text-right" title={cityMedian === null ? undefined : `Citywide: ${fmtHours(cityMedian)}`}>
+                    Median close time ({rankYear})
+                  </SortTh>
+                )}
+                {!type && <SortTh id="top" text>Most common type</SortTh>}
               </tr>
             </thead>
-            <tbody>
-              {sorted.map((r, i) => {
-                const rt = rate(r), l = lq(r), sp = speed(r);
-                return (
-                  <tr key={r.nsaId} className="border-b border-zinc-100 dark:border-zinc-900">
-                    <td className="py-1 pr-3 text-zinc-400 tabular-nums">{value(r) === null ? "" : i + 1}</td>
+            <SortBody rows={sorted.map((r) => {
+              const rt = rate(r), l = lq(r), sp = speed(r), md = median(r);
+              return {
+                key: r.nsaId, unranked: value(r) === null,
+                // Same ids as the map measures, so the arrow starts on the mapped one.
+                sort: {
+                  name: r.name, population: r.population, count: r.ytd, rate: rt, lq: l, change: change(r),
+                  open: open(r), speed: sp, median: md, top: r.topGroup ?? null,
+                },
+                row: (
+                  <tr className="border-b border-zinc-100 dark:border-zinc-900">
+                    <td className="py-1 pr-3 text-zinc-400 tabular-nums"><RowNumber /></td>
                     <td className="pr-3">
                       <Link className="text-blue-700 hover:underline dark:text-blue-400"
                         href={`/neighborhoods/${r.nsaId}${detailSuffix}`}>{r.name}</Link>
@@ -187,12 +217,13 @@ async function Neighborhoods({ searchParams }: { searchParams: SP }) {
                     </td>
                     <td className="pr-3 text-right tabular-nums">{fmtInt(open(r))}</td>
                     <td className="pr-3 text-right tabular-nums">{sp === null ? "—" : <Change x={sp} />}</td>
+                    {metric === "median" && <td className="pr-3 text-right tabular-nums">{md === null ? "—" : fmtHours(md)}</td>}
                     {!type && <td className="text-zinc-500">{r.topGroup ?? "—"}</td>}
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                ),
+              };
+            })} />
+          </SortTable>
         </div>
       </Card>
 

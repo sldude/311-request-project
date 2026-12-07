@@ -1,6 +1,7 @@
 // Three side-by-side tables ranking NEIGHBORHOODS for one year: most requests per
 // resident, fastest and slowest to close (type by type, compared with the city).
 import Link from "next/link";
+import { RowNumber, SortBody, SortTable, SortTh } from "@/components/SortTable";
 import { Card, Change, Pills } from "@/components/ui";
 import { fmtRate } from "@/lib/choropleth";
 import { fmtChange, fmtInt } from "@/lib/format";
@@ -28,11 +29,8 @@ export default function NeighborhoodRankings({ rows, year, years, currentYear, y
   const slowest = [...timed].reverse();
   const typical = timed.length ? timed[Math.floor(timed.length / 2)].speedRatio! : null;
 
-  const name = (r: NsaYearRow) => (
-    <Link className="text-blue-700 hover:underline dark:text-blue-400" href={`/neighborhoods/${r.nsaId}${detailSuffix}`}>
-      {r.name}
-    </Link>
-  );
+  const speedRow = (r: NsaYearRow): RankRow =>
+    ({ r, a: r.speedRatio, b: r.speedTimed, cells: [<Change key="c" x={r.speedRatio! - 1} />, fmtInt(r.speedTimed)] });
 
   const note =
     `${noun[0].toUpperCase()}${noun.slice(1)} created in ${year}${year === currentYear ? " (so far)" : ""}. ` +
@@ -50,42 +48,51 @@ export default function NeighborhoodRankings({ rows, year, years, currentYear, y
           options={years.map((y) => [String(y), y === currentYear ? `${y} so far` : String(y)] as const)} />
       </div>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <Table title={`Most ${noun} per resident`} heads={["Per 1,000", "vs. city"]}
-          rows={mostPerResident.map((r) => [r.nsaId, name(r), fmtRate(r.rate), <Change key="c" x={r.rate / cityRate - 1} />])} />
-        <Table title="Fastest to close" heads={["vs. city", "Closed"]}
-          rows={fastest.map((r) => [r.nsaId, name(r), <Change key="c" x={r.speedRatio! - 1} />, fmtInt(r.speedTimed)])} />
-        <Table title="Slowest to close" heads={["vs. city", "Closed"]}
-          rows={slowest.map((r) => [r.nsaId, name(r), <Change key="c" x={r.speedRatio! - 1} />, fmtInt(r.speedTimed)])} />
+        <Table title={`Most ${noun} per resident`} heads={["Per 1,000", "vs. city"]} dir="desc" detailSuffix={detailSuffix}
+          rows={mostPerResident.map((r) => ({
+            r, a: r.rate, b: r.rate / cityRate - 1, cells: [fmtRate(r.rate), <Change key="c" x={r.rate / cityRate - 1} />],
+          }))} />
+        <Table title="Fastest to close" heads={["vs. city", "Closed"]} dir="asc" detailSuffix={detailSuffix}
+          rows={fastest.map(speedRow)} />
+        <Table title="Slowest to close" heads={["vs. city", "Closed"]} dir="desc" detailSuffix={detailSuffix}
+          rows={slowest.map(speedRow)} />
       </div>
     </Card>
   );
 }
 
-function Table({ title, heads, rows }:
-  { title: string; heads: string[]; rows: [number, React.ReactNode, React.ReactNode, React.ReactNode][] }) {
+// a, b = sort values of the two number columns; cells = how they are shown.
+type RankRow = { r: NsaYearRow; a: number | null; b: number | null; cells: [React.ReactNode, React.ReactNode] };
+
+/** Rows come sorted by the first number column, in direction `dir`. */
+function Table({ title, heads, rows, dir, detailSuffix }:
+  { title: string; heads: [string, string]; rows: RankRow[]; dir: "asc" | "desc"; detailSuffix: string }) {
   return (
     <div>
       <h3 className="mb-1 text-sm font-semibold">{title} <span className="font-normal text-zinc-500">({rows.length})</span></h3>
       {rows.length === 0 ? <p className="text-sm text-zinc-500">Not enough data.</p> : (
         <div className="max-h-[26rem] overflow-y-auto">
-        <table className="w-full text-sm">
+        <SortTable initial={{ id: "a", dir }}>
           <thead className="sticky top-0 bg-white dark:bg-zinc-950">
             <tr className="border-b border-zinc-200 text-left text-zinc-500 dark:border-zinc-800">
-              <th className="py-1 pr-2">#</th><th className="pr-2">Neighborhood</th>
-              {heads.map((h) => <th key={h} className="pr-2 text-right last:pr-0">{h}</th>)}
+              <th className="py-1 pr-2">#</th><SortTh id="name" text className="pr-2">Neighborhood</SortTh>
+              <SortTh id="a" className="pr-2 text-right">{heads[0]}</SortTh><SortTh id="b" className="text-right">{heads[1]}</SortTh>
             </tr>
           </thead>
-          <tbody>
-            {rows.map(([id, n, a, b], i) => (
-              <tr key={id} className="border-b border-zinc-100 dark:border-zinc-900">
-                <td className="py-1 pr-2 text-zinc-400 tabular-nums">{i + 1}</td>
-                <td className="pr-2">{n}</td>
-                <td className="whitespace-nowrap pr-2 text-right tabular-nums">{a}</td>
-                <td className="whitespace-nowrap text-right tabular-nums">{b}</td>
+          <SortBody rows={rows.map(({ r, a, b, cells }) => ({
+            key: r.nsaId, sort: { name: r.name, a, b },
+            row: (
+              <tr className="border-b border-zinc-100 dark:border-zinc-900">
+                <td className="py-1 pr-2 text-zinc-400 tabular-nums"><RowNumber /></td>
+                <td className="pr-2">
+                  <Link className="text-blue-700 hover:underline dark:text-blue-400" href={`/neighborhoods/${r.nsaId}${detailSuffix}`}>{r.name}</Link>
+                </td>
+                <td className="whitespace-nowrap pr-2 text-right tabular-nums">{cells[0]}</td>
+                <td className="whitespace-nowrap text-right tabular-nums">{cells[1]}</td>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            ),
+          }))} />
+        </SortTable>
         </div>
       )}
     </div>

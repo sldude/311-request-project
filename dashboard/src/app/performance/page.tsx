@@ -1,11 +1,12 @@
 // Performance page ("/performance"): how fast the city closes requests, whether
 // the backlog is growing, and how departments and request types compare.
 // URL values: ?category= (default complaints), ?year= (default last full year),
-// ?dept= (one department, default all), ?sort= (type table order).
+// ?dept= (one department, default all).
 import Link from "next/link";
 import { Suspense } from "react";
 import BacklogChart from "@/components/BacklogChart";
 import FlowChart from "@/components/FlowChart";
+import { SortBody, SortTable, SortTh } from "@/components/SortTable";
 import TypeSelect from "@/components/TypeSelect";
 import YearBucketsChart from "@/components/YearBucketsChart";
 import { Card, CategoryFilter, Change, Pills, Tile, href } from "@/components/ui";
@@ -20,9 +21,6 @@ import { CITY, YEAR_CHOICES, getTypeStats, getYears, pickYear, type TypeStat } f
 
 // A request type needs this many timed closures in the year for its median to be shown/ranked.
 const MIN_TIMED = 20;
-
-const SORTS = [["n", "Most requests"], ["slow", "Slowest median"], ["fast", "Fastest median"]] as const;
-type Sort = (typeof SORTS)[number][0];
 
 type SP = Promise<Record<string, string | string[] | undefined>>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
@@ -58,8 +56,6 @@ async function Performance({ searchParams }: { searchParams: SP }) {
   const [asOf, years] = await Promise.all([getAsOf(), getYears()]);
   const currentYear = Number(asOf.slice(0, 4));
   const year = pickYear(sp.year, years, currentYear);
-  const sortRaw = one(sp.sort);
-  const sort: Sort = SORTS.some(([s]) => s === sortRaw) ? (sortRaw as Sort) : "n";
 
   const [deptRows, openRows, typeStats, prevTypeStats] = await Promise.all([
     getDeptYearRows(cat, year), getOpenByMonth(cat), getTypeStats(CITY, cat, year), getTypeStats(CITY, cat, year - 1),
@@ -72,8 +68,7 @@ async function Performance({ searchParams }: { searchParams: SP }) {
   // Links keep the other choices; defaults are left out of the URL.
   const link = (over: Record<string, string | number | undefined>) =>
     href("/performance", {
-      category: cat, year: sp.year ? year : undefined, dept: dept || undefined,
-      sort: sort === "n" ? undefined : sort, ...over,
+      category: cat, year: sp.year ? year : undefined, dept: dept || undefined, ...over,
     });
 
   // --- Tiles: chosen year vs the year before --------------------------------
@@ -114,13 +109,8 @@ async function Performance({ searchParams }: { searchParams: SP }) {
   const prevMedian = new Map(prevTypeStats.map((t) => [t.type, t]));
   const ranked = (t: TypeStat) => t.nTimed >= MIN_TIMED && t.medianHrs !== null;
   const types = typeStats.filter((t) => !dept || t.department === dept);
-  if (sort !== "n") {
-    const dir = sort === "slow" ? -1 : 1;
-    types.sort((a, b) => Number(ranked(b)) - Number(ranked(a)) || dir * ((a.medianHrs ?? 0) - (b.medianHrs ?? 0)));
-  }
 
   const th = "pr-3 text-right";
-  const tipTh = `${th} cursor-help underline decoration-dotted`;
 
   return (
     <>
@@ -144,7 +134,7 @@ async function Performance({ searchParams }: { searchParams: SP }) {
           allLabel="All departments"
           options={depts.map((d) => ({ group: d.department, n: d.n }))}
           baseParams={Object.fromEntries(Object.entries({
-            category: cat === "complaint" ? "" : cat, year: sp.year ? String(year) : "", sort: sort === "n" ? "" : sort,
+            category: cat === "complaint" ? "" : cat, year: sp.year ? String(year) : "",
           }).filter(([, v]) => v))} />
       </div>
       {partial && (
@@ -191,23 +181,29 @@ async function Performance({ searchParams }: { searchParams: SP }) {
       <Card title={`Departments, ${year}${partial ? " so far" : ""}`}
         note={`Requests created in ${year}. Medians are estimated from close-time ranges. Click a department to filter the page.`}>
         <div className="max-h-[32rem] overflow-auto">
-          <table className="w-full text-sm">
+          <SortTable initial={{ id: "n", dir: "desc" }}>
             <thead className="sticky top-0 bg-white dark:bg-zinc-950">
               <tr className="border-b border-zinc-200 text-left text-zinc-500 dark:border-zinc-800">
-                <th className="py-1 pr-3">Department</th>
-                <th className={th}>Requests</th>
-                <th className={th}>Closed</th>
-                <th className={th}>≤ 1 day</th>
-                <th className={th}>≤ 1 week</th>
-                <th className={th}>≤ 4 weeks</th>
-                <th className={tipTh} title="Estimated from the close-time ranges">Median ≈</th>
-                <th className={tipTh} title={`Median close time vs. ${year - 1}: red = slower, green = faster`}>vs. {year - 1}</th>
-                <th className="text-right">Open now</th>
+                <SortTh id="dept" text className="py-1 pr-3">Department</SortTh>
+                <SortTh id="n" className={th}>Requests</SortTh>
+                <SortTh id="closed" className={th}>Closed</SortTh>
+                <SortTh id="day" className={th}>≤ 1 day</SortTh>
+                <SortTh id="week" className={th}>≤ 1 week</SortTh>
+                <SortTh id="month" className={th}>≤ 4 weeks</SortTh>
+                <SortTh id="median" className={th} title="Estimated from the close-time ranges">Median ≈</SortTh>
+                <SortTh id="change" className={th} title={`Median close time vs. ${year - 1}: red = slower, green = faster`}>vs. {year - 1}</SortTh>
+                <SortTh id="open" className="text-right">Open now</SortTh>
               </tr>
             </thead>
-            <tbody>
-              {depts.map((d) => (
-                <tr key={d.department}
+            <SortBody rows={depts.map((d) => ({
+              key: d.department,
+              sort: {
+                dept: d.department, n: d.n, closed: d.closed / d.n, day: share(within(d.b, 24), d.timed),
+                week: share(within(d.b, 168), d.timed), month: share(within(d.b, 672), d.timed),
+                median: d.m, change: d.medChange, open: d.open,
+              },
+              row: (
+                <tr
                   className={`border-b border-zinc-100 dark:border-zinc-900 ${d.department === dept ? "bg-blue-50 dark:bg-blue-950" : ""}`}>
                   <td className="py-1 pr-3">
                     <Link href={link({ dept: d.department === dept ? undefined : d.department })} scroll={false}
@@ -222,38 +218,37 @@ async function Performance({ searchParams }: { searchParams: SP }) {
                   <td className={`${th} tabular-nums`}>{d.medChange === null ? "—" : <Change x={d.medChange} />}</td>
                   <td className="text-right tabular-nums">{fmtInt(d.open)}</td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              ),
+            }))} />
+          </SortTable>
         </div>
       </Card>
 
       {/* Request type table */}
       <Card title={`Close times by request type, ${year}${partial ? " so far" : ""}${dept ? ` · ${dept}` : ""}`}
-        note={`Exact medians and 90th percentiles. Types with fewer than ${MIN_TIMED} timed closures show "—" and sort last.`}>
-        <div className="mb-3">
-          <Pills label="Sort" current={sort} options={SORTS} link={(s) => link({ sort: s === "n" ? undefined : s })} />
-        </div>
+        note={`Exact medians and 90th percentiles. Types with fewer than ${MIN_TIMED} timed closures show "—" and sort last. Click a column heading to sort.`}>
         {types.length === 0 ? <p className="text-sm text-zinc-500">No requests.</p> : (
           <div className="max-h-[32rem] overflow-auto">
-            <table className="w-full text-sm">
+            <SortTable initial={{ id: "n", dir: "desc" }}>
               <thead className="sticky top-0 bg-white dark:bg-zinc-950">
                 <tr className="border-b border-zinc-200 text-left text-zinc-500 dark:border-zinc-800">
-                  <th className="py-1 pr-3">Type <span className="font-normal">({types.length})</span></th>
-                  <th className={th}>Requests</th>
-                  <th className={tipTh} title="Closed with a usable close time (excl. duplicates & transfers)">Timed</th>
-                  <th className={th}>Median</th>
-                  <th className={tipTh} title="9 in 10 requests were closed within this time">90th pct.</th>
-                  <th className={tipTh} title={`Median vs. ${year - 1}: red = slower, green = faster`}>vs. {year - 1}</th>
+                  <SortTh id="type" text className="py-1 pr-3">Type <span className="font-normal">({types.length})</span></SortTh>
+                  <SortTh id="n" className={th}>Requests</SortTh>
+                  <SortTh id="timed" className={th} title="Closed with a usable close time (excl. duplicates & transfers)">Timed</SortTh>
+                  <SortTh id="median" className={th}>Median</SortTh>
+                  <SortTh id="p90" className={th} title="9 in 10 requests were closed within this time">90th pct.</SortTh>
+                  <SortTh id="change" className={th} title={`Median vs. ${year - 1}: red = slower, green = faster`}>vs. {year - 1}</SortTh>
                 </tr>
               </thead>
-              <tbody>
-                {types.map((t) => {
-                  const ok = ranked(t);
-                  const p = prevMedian.get(t.type);
-                  const pOk = p && p.nTimed >= MIN_TIMED && p.medianHrs !== null;
-                  return (
-                    <tr key={t.type} className="border-b border-zinc-100 align-top dark:border-zinc-900">
+              <SortBody rows={types.map((t) => {
+                const ok = ranked(t);
+                const p = prevMedian.get(t.type);
+                const change = ok && p && ranked(p) ? (t.medianHrs! + 1) / (p.medianHrs! + 1) - 1 : null;
+                return {
+                  key: t.type,
+                  sort: { type: t.type, n: t.n, timed: t.nTimed, median: ok ? t.medianHrs : null, p90: ok ? t.p90Hrs : null, change },
+                  row: (
+                    <tr className="border-b border-zinc-100 align-top dark:border-zinc-900">
                       <td className="py-1 pr-3">
                         {t.type}
                         {!dept && <div className="text-xs text-zinc-500">{t.department}</div>}
@@ -263,13 +258,13 @@ async function Performance({ searchParams }: { searchParams: SP }) {
                       <td className={`${th} whitespace-nowrap tabular-nums`}>{ok ? fmtHours(t.medianHrs!) : "—"}</td>
                       <td className={`${th} whitespace-nowrap tabular-nums`}>{ok && t.p90Hrs !== null ? fmtHours(t.p90Hrs) : "—"}</td>
                       <td className={`${th} tabular-nums`}>
-                        {ok && pOk ? <Change x={(t.medianHrs! + 1) / (p.medianHrs! + 1) - 1} /> : "—"}
+                        {change === null ? "—" : <Change x={change} />}
                       </td>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                  ),
+                };
+              })} />
+            </SortTable>
           </div>
         )}
       </Card>

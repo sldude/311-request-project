@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import NsaDemographics from "@/components/NsaDemographics";
 import PointsMap from "@/components/PointsMap";
+import { SortBody, SortTable, SortTh } from "@/components/SortTable";
 import TrendChart from "@/components/TrendChart";
 import TypeRankings from "@/components/TypeRankings";
 import TypeSelect from "@/components/TypeSelect";
@@ -159,18 +160,20 @@ async function Neighborhood({ params, searchParams }: { params: Params; searchPa
         <Card className="lg:col-span-2" title={`Request types, ${year} so far (${types.length})`}
           note={`Click a type to map it. "vs. city" = the type's share of requests here ÷ its share across all neighborhoods (2.0× = twice as common here); highlighted: ${LQ_HIGH}×+ with ${LQ_MIN_N}+ requests.`}>
           <div className="max-h-[31rem] overflow-y-auto">
-            <table className="w-full text-sm">
+            <SortTable initial={{ id: "n", dir: "desc" }}>
               <thead className="sticky top-0 bg-white dark:bg-zinc-950">
                 <tr className="border-b border-zinc-200 text-left text-zinc-500 dark:border-zinc-800">
-                  <th className="py-1 pr-3">Type</th><th className="pr-3 text-right">{year}</th>
-                  <th className="pr-3 text-right">vs. last year</th><th className="pr-1 text-right">vs. city</th>
+                  <SortTh id="type" text className="py-1 pr-3">Type</SortTh><SortTh id="n" className="pr-3 text-right">{year}</SortTh>
+                  <SortTh id="change" className="pr-3 text-right">vs. last year</SortTh><SortTh id="lq" className="pr-1 text-right">vs. city</SortTh>
                 </tr>
               </thead>
-              <tbody>
-                {types.map((t) => {
-                  const high = t.lq !== null && t.lq >= LQ_HIGH && t.ytd >= LQ_MIN_N;
-                  return (
-                    <tr key={t.group} className={`border-b border-zinc-100 dark:border-zinc-900 ${t.group === type ? "bg-blue-50 dark:bg-blue-950" : ""}`}>
+              <SortBody rows={types.map((t) => {
+                const high = t.lq !== null && t.lq >= LQ_HIGH && t.ytd >= LQ_MIN_N;
+                return {
+                  key: t.group,
+                  sort: { type: t.group, n: t.ytd, change: t.prevYtd < MIN_PREV ? null : t.ytd / t.prevYtd - 1, lq: t.lq },
+                  row: (
+                    <tr className={`border-b border-zinc-100 dark:border-zinc-900 ${t.group === type ? "bg-blue-50 dark:bg-blue-950" : ""}`}>
                       <td className="py-1 pr-3">
                         <Link className="text-blue-700 hover:underline dark:text-blue-400" href={here({ type: t.group, days: 365 })}
                           title="Show these requests on the map" scroll={false}>{t.group}</Link>
@@ -183,10 +186,10 @@ async function Neighborhood({ params, searchParams }: { params: Params; searchPa
                         {t.lq === null ? "—" : `${t.lq.toFixed(1)}×`}
                       </td>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                  ),
+                };
+              })} />
+            </SortTable>
           </div>
         </Card>
       </div>
@@ -231,24 +234,25 @@ async function Neighborhood({ params, searchParams }: { params: Params; searchPa
           note="All request types; 3 or more requests at the same address.">
           {repeats.length === 0 ? <p className="text-sm text-zinc-500">None this year.</p> : (
             <div className="max-h-80 overflow-y-auto">
-              <table className="w-full text-sm">
+              <SortTable initial={{ id: "n", dir: "desc" }}>
                 <thead className="sticky top-0 bg-white dark:bg-zinc-950">
                   <tr className="border-b border-zinc-200 text-left text-zinc-500 dark:border-zinc-800">
-                    <th className="py-1 pr-3">Address</th><th className="pr-3 text-right">Requests</th>
-                    <th className="pr-3 text-right">Types</th><th>Most common</th>
+                    <SortTh id="address" text className="py-1 pr-3">Address</SortTh><SortTh id="n" className="pr-3 text-right">Requests</SortTh>
+                    <SortTh id="types" className="pr-3 text-right">Types</SortTh><SortTh id="top" text>Most common</SortTh>
                   </tr>
                 </thead>
-                <tbody>
-                  {repeats.map((r) => (
-                    <tr key={r.address} className="border-b border-zinc-100 dark:border-zinc-900">
+                <SortBody rows={repeats.map((r) => ({
+                  key: r.address, sort: { address: r.address, n: r.n, types: r.nTypes, top: r.topType },
+                  row: (
+                    <tr className="border-b border-zinc-100 dark:border-zinc-900">
                       <td className="py-1 pr-3">{r.address.replace(/, Baltimore City.*$/, "")}</td>
                       <td className="pr-3 text-right tabular-nums">{fmtInt(r.n)}</td>
                       <td className="pr-3 text-right tabular-nums">{r.nTypes}</td>
                       <td className="text-zinc-500">{r.topType}</td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  ),
+                }))} />
+              </SortTable>
             </div>
           )}
         </Card>

@@ -1,4 +1,5 @@
 // /health — checks the database connection. Always live (never cached).
+import { SortBody, SortTable, SortTh } from "@/components/SortTable";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { query } from "@/lib/db";
@@ -52,15 +53,16 @@ async function HealthReport() {
         <dt className="text-zinc-500">Last sync</dt>
         <dd>{sync ? `run ${sync.run_id} (${sync.mode}) finished ${fmt(sync.finished_at)}: ${sync.fetched} fetched, +${sync.inserted} new, ${sync.updated} updated` : "—"}</dd>
       </dl>
-      <table className="text-sm">
-        <thead><tr className="text-left text-zinc-500"><th className="pr-8">Table / view</th><th className="pr-8">Kind</th><th className="text-right">≈ Rows</th></tr></thead>
-        <tbody>
-          {rels.map((r) => (
-            <tr key={r.name}><td className="pr-8 font-mono">{r.name}</td><td className="pr-8">{r.kind}</td>
+      <SortTable className="text-sm">
+        <thead><tr className="text-left text-zinc-500"><SortTh id="name" text className="pr-8">Table / view</SortTh><SortTh id="kind" text className="pr-8">Kind</SortTh><SortTh id="n" className="text-right">≈ Rows</SortTh></tr></thead>
+        <SortBody rows={rels.map((r) => ({
+          key: r.name, sort: { name: r.name, kind: r.kind, n: Number(r.est_rows) },
+          row: (
+            <tr><td className="pr-8 font-mono">{r.name}</td><td className="pr-8">{r.kind}</td>
               <td className="text-right tabular-nums">{Number(r.est_rows).toLocaleString()}</td></tr>
-          ))}
-        </tbody>
-      </table>
+          ),
+        }))} />
+      </SortTable>
     </div>
   );
 }

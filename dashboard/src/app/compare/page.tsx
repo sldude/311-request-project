@@ -9,6 +9,7 @@ import CompareMap from "@/components/CompareMap";
 import ComparePicker from "@/components/ComparePicker";
 import CompareTrend, { type TrendSeries } from "@/components/CompareTrend";
 import GroupedSelect from "@/components/GroupedSelect";
+import { SortBody, SortTable, SortTh, type SortValue } from "@/components/SortTable";
 import { Card, CategoryFilter, GAP_NOTE, MIN_PREV, Pills, href } from "@/components/ui";
 import { categoryInfo, parseCategory, DEFAULT_CATEGORY } from "@/lib/categories";
 import { fmtRate } from "@/lib/choropleth";
@@ -428,8 +429,9 @@ function TypesCard({ picked, stats, summary, year, scale, label }: {
       </span>
     );
   };
+  const medianOf = (s: TypeStat | undefined) => (s && s.nTimed >= MIN_TIMED_TYPE ? s.medianHrs : null);
   const medianCell = (s: TypeStat | undefined, cityMedian: number | null) => {
-    if (!s || s.nTimed < MIN_TIMED_TYPE || s.medianHrs === null) return <span className="text-zinc-400">—</span>;
+    if (!s || s.medianHrs === null || medianOf(s) === null) return <span className="text-zinc-400">—</span>;
     const ratio = cityMedian === null ? 1 : (s.medianHrs + 1) / (cityMedian + 1);
     const cls = ratio >= SPEED_FACTOR ? "text-red-700 dark:text-red-400" : ratio <= 1 / SPEED_FACTOR ? "text-green-700 dark:text-green-400" : "";
     const word = ratio >= SPEED_FACTOR ? "slower than" : ratio <= 1 / SPEED_FACTOR ? "faster than" : "close to";
@@ -444,10 +446,10 @@ function TypesCard({ picked, stats, summary, year, scale, label }: {
         `shown with ${MIN_TIMED_TYPE}+ closed requests. Hover a value for details.` +
         (anySmall ? ` † = count (under ${MIN_POPULATION} residents, no per-resident rate).` : "")}>
       <div className="max-h-[32rem] overflow-auto">
-        <table className="w-full text-sm">
+        <SortTable>
           <thead className="sticky top-0 z-10 bg-white dark:bg-zinc-950">
             <tr className="border-b border-zinc-200 dark:border-zinc-800">
-              <th className="py-2 pr-3 text-left font-medium text-zinc-500" rowSpan={2}>Type</th>
+              <SortTh id="type" text className="py-2 pr-3 text-left font-medium text-zinc-500" rowSpan={2}>Type</SortTh>
               {picked.map((p) => (
                 <th key={p.id} colSpan={2} className="border-l border-zinc-200 px-2 pt-2 text-center font-medium dark:border-zinc-800">
                   <span className="inline-flex items-center gap-1.5">
@@ -459,15 +461,23 @@ function TypesCard({ picked, stats, summary, year, scale, label }: {
             </tr>
             <tr className="border-b border-zinc-200 text-xs text-zinc-500 dark:border-zinc-800">
               {[...picked.map((p) => p.id), 0].map((k) => (
-                <FragmentHeads key={k} first={scale === "rate" ? "per 1k" : "count"} />
+                <FragmentHeads key={k} id={k} first={scale === "rate" ? "per 1k" : "count"} />
               ))}
             </tr>
           </thead>
-          <tbody>
-            {sorted.map((r) => {
-              const cityRateOfType = (r.cityN / cityPopulation) * 1000;
-              return (
-                <tr key={r.type} className="border-b border-zinc-100 dark:border-zinc-900">
+          <SortBody rows={sorted.map((r) => {
+            const cityRateOfType = (r.cityN / cityPopulation) * 1000;
+            // n<id> / median<id> per neighborhood; 0 = Baltimore. Within one neighborhood, counts
+            // and per-resident rates give the same order, so the count is enough.
+            const sort: Record<string, SortValue> = { type: r.type, n0: r.cityN, median0: r.cityMedian };
+            picked.forEach((p, i) => {
+              sort[`n${p.id}`] = r.per[i]?.n || null;
+              sort[`median${p.id}`] = medianOf(r.per[i]);
+            });
+            return {
+              key: r.type, sort,
+              row: (
+                <tr className="border-b border-zinc-100 dark:border-zinc-900">
                   <td className="py-1 pr-3" title={r.department}>{r.type}</td>
                   {picked.map((p, i) => (
                     <PairCells key={p.id} a={countCell(r.per[i], i, cityRateOfType)} b={medianCell(r.per[i], r.cityMedian)} />
@@ -475,10 +485,10 @@ function TypesCard({ picked, stats, summary, year, scale, label }: {
                   <PairCells muted a={<span>{scale === "rate" ? fmtSmall(cityRateOfType) : fmtInt(r.cityN)}</span>}
                     b={r.cityMedian === null ? <span>—</span> : <span>{fmtHours(r.cityMedian)}</span>} />
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
+              ),
+            };
+          })} />
+        </SortTable>
       </div>
       <p className="mt-2 text-xs text-zinc-500">
         {label} only. Baltimore = all neighborhoods combined; types are the city&apos;s individual request types for {year}.
@@ -487,11 +497,11 @@ function TypesCard({ picked, stats, summary, year, scale, label }: {
   );
 }
 
-function FragmentHeads({ first }: { first: string }) {
+function FragmentHeads({ id, first }: { id: number; first: string }) {
   return (
     <>
-      <th className="border-l border-zinc-200 px-2 pb-1 text-right font-normal dark:border-zinc-800">{first}</th>
-      <th className="px-2 pb-1 text-right font-normal">median</th>
+      <SortTh id={`n${id}`} className="border-l border-zinc-200 px-2 pb-1 text-right font-normal dark:border-zinc-800">{first}</SortTh>
+      <SortTh id={`median${id}`} className="px-2 pb-1 text-right font-normal">median</SortTh>
     </>
   );
 }

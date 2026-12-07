@@ -7,8 +7,9 @@ import {
   DEMOGRAPHICS, OUTCOMES, RACE_GROUPS, largestGroup, nsaOutcome, raceBreakdown, shown,
   type DemoId, type NsaDemo, type OutcomeId,
 } from "@/lib/equity-data";
-import { fmtChange, fmtInt } from "@/lib/format";
-import type { NsaYearRow } from "@/lib/neighborhood-data";
+import { fmtChange, fmtHours, fmtInt } from "@/lib/format";
+import { MIN_SPEED_TIMED_TYPE, type NsaMedian, type NsaYearRow } from "@/lib/neighborhood-data";
+import { CITY } from "@/lib/type-ranking-data";
 
 export type MapShades = { shades: Record<number, Shade>; legend: Legend };
 
@@ -62,6 +63,23 @@ export function outcomeShades(outcome: OutcomeId, rows: NsaYearRow[], oneType: b
   const shades: Record<number, Shade> = {};
   for (const [id, x] of values) {
     if (x !== null && colors.has(id)) shades[id] = { color: colors.get(id)!, label: fmtOutcome(outcome, x) };
+  }
+  return { shades, legend };
+}
+
+/** Median close time of one request type (medians from getNsaMedians; rows supply the population). */
+export function medianShades(medians: NsaMedian[], rows: NsaYearRow[]): MapShades {
+  const by = new Map(medians.map((m) => [m.nsaId, m]));
+  const city = by.get(CITY);
+  const values = new Map(rows.map((r) => {
+    const m = by.get(r.nsaId);
+    return [r.nsaId, m && shown(r.population) && m.timed >= MIN_SPEED_TIMED_TYPE ? m.medianHrs : null] as const;
+  }));
+  const { colors, legend } = shade(values, "median", fmtHours);
+  const shades: Record<number, Shade> = {};
+  for (const [id, x] of values) {
+    if (x === null || !colors.has(id)) continue;
+    shades[id] = { color: colors.get(id)!, label: `${fmtHours(x)}${city ? ` (citywide ${fmtHours(city.medianHrs)})` : ""}` };
   }
   return { shades, legend };
 }
