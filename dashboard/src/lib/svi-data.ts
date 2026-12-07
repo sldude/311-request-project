@@ -25,7 +25,7 @@ export type SviRow = { nsaId: number; year: number; population: number | null; v
 
 /** One score for every neighborhood. `id` is from SVI_SCORES, so safe as a column name. */
 export async function getSvi(id: SviId): Promise<SviRow[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("days");
   return query<SviRow>(
     `SELECT s.nsa_id AS "nsaId", s.svi_year AS year, n.population::float8 AS population, s.${id} AS value
@@ -38,7 +38,7 @@ export type NsaSvi = { year: number; nsa: Scores; city: Scores };
 
 /** Overall and theme scores for one neighborhood and for Baltimore (nsa_id 0: the average home's tract). */
 export async function getNsaSvi(id: number): Promise<NsaSvi | undefined> {
-  "use cache";
+  "use cache: remote";
   cacheLife("days");
   const rows = await query<{ nsaId: number; year: number } & Scores>(
     `SELECT nsa_id AS "nsaId", svi_year AS year, ${SVI_SCORES.map((s) => s.id).join(", ")}

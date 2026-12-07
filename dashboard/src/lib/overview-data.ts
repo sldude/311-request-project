@@ -22,7 +22,7 @@ export type Kpis = {
 };
 
 export async function getKpis(cat: CategoryId): Promise<Kpis> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
   const [r] = await query<Kpis>(
     `WITH y AS (
@@ -45,7 +45,7 @@ export type MonthDept = { month: string; dept: string; n: number };
 
 /** Requests per month and department, complete months only (2010 → last full month). */
 export async function getMonthlyByDepartment(cat: CategoryId): Promise<MonthDept[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
   return query<MonthDept>(
     `SELECT to_char(month, 'YYYY-MM') AS month, coalesce(c.department, 'Unassigned') AS dept,
@@ -63,7 +63,7 @@ export type TypeGroupRow = { group: string; department: string; ytd: number; pre
 
 /** Top request type groups this year (renamed types are combined into one group). */
 export async function getTopTypeGroups(cat: CategoryId, limit = 15): Promise<TypeGroupRow[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
   return query<TypeGroupRow>(
     `SELECT coalesce(c.type_group, sr_type) AS "group",
@@ -82,7 +82,7 @@ export async function getTopTypeGroups(cat: CategoryId, limit = 15): Promise<Typ
 export type DeptRow = { department: string; ytd: number; prevYtd: number };
 
 export async function getDepartments(cat: CategoryId): Promise<DeptRow[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
   return query<DeptRow>(
     `SELECT coalesce(c.department, 'Unassigned') AS department,

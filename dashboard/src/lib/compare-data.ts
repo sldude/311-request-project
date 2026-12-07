@@ -17,7 +17,7 @@ export type MonthCount = { month: string; nsaId: number; n: number };
 
 /** Monthly requests for each picked neighborhood (months with none are left out). */
 export async function getCompareMonthly(ids: number[], cat: CategoryId, asOf: string): Promise<MonthCount[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
   return query<MonthCount>(
     `SELECT to_char(month, 'YYYY-MM') AS month, nsa_id AS "nsaId", sum(n)::int AS n
@@ -34,7 +34,7 @@ export async function getCompareMonthly(ids: number[], cat: CategoryId, asOf: st
  * citywide rate elsewhere; requests without a location aren't included.) ~2.5 s, cached.
  */
 export async function getCityMonthly(cat: CategoryId, asOf: string): Promise<{ months: { month: string; n: number }[]; population: number }> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
   const [months, [pop]] = await Promise.all([
     query<{ month: string; n: number }>(

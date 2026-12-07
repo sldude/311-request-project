@@ -39,7 +39,7 @@ export const fmtAcs = (id: AcsId, v: AcsValue) =>
 
 /** One measure for every neighborhood (changes about once a year). `id` is from ACS_MEASURES, so safe as a column name. */
 export async function getAcs(id: AcsId): Promise<AcsRow[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("days");
   return query<AcsRow>(
     `SELECT a.nsa_id AS "nsaId", a.acs_year AS year, n.population::float8 AS population,
@@ -52,7 +52,7 @@ export type NsaAcs = { year: number; nsa: Record<AcsId, AcsValue>; city: Record<
 
 /** Every measure for one neighborhood and for Baltimore (nsa_id 0). */
 export async function getNsaAcs(id: number): Promise<NsaAcs | undefined> {
-  "use cache";
+  "use cache: remote";
   cacheLife("days");
   const cols = ACS_MEASURES.map((m) => `json_build_object('value', ${m.id}, 'moe', ${m.id}_moe, 'ok', ${m.id}_ok) AS ${m.id}`);
   const rows = await query<{ nsaId: number; year: number } & Record<AcsId, AcsValue>>(

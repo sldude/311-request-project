@@ -35,6 +35,7 @@ REQUIRED = ["PGHOST", "PGPORT", "PGDATABASE", "PGUSER", "PGPASSWORD", "DASHBOARD
             "PIPELINE_USER", "PIPELINE_PASSWORD"]
 
 DASHBOARD_CONNECTIONS = 20  # of about 79, so a busy website can't block the daily update
+DASHBOARD_IDLE = "3min"     # close website connections unused this long (Vercel can leave them open)
 
 # Same definition the update script uses (kept here so setup can create it up front).
 SYNC_LOG_DDL = """
@@ -107,7 +108,10 @@ def main() -> None:
             con.execute(sql.SQL(stmt).format(db=sql.Identifier(db), u=sql.Identifier(ro_user)))
         con.execute(sql.SQL("ALTER ROLE {} CONNECTION LIMIT {}").format(
             sql.Identifier(ro_user), sql.Literal(DASHBOARD_CONNECTIONS)))
-        print(f"read-only   : {'updated' if exists else 'created'} role {ro_user} (max {DASHBOARD_CONNECTIONS} connections)")
+        con.execute(sql.SQL("ALTER ROLE {} SET idle_session_timeout = {}").format(
+            sql.Identifier(ro_user), sql.Literal(DASHBOARD_IDLE)))
+        print(f"read-only   : {'updated' if exists else 'created'} role {ro_user} (max {DASHBOARD_CONNECTIONS} connections, "
+              f"closed after {DASHBOARD_IDLE} idle)")
 
     with connect(ro_user, ro_pw) as ro:
         print(f"login check : {ro_user} connected OK")

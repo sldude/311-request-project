@@ -11,7 +11,7 @@ export type AboutStats = {
 };
 
 export async function getAboutStats(): Promise<AboutStats> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
   const [c] = await query<{ total: number; noLocation: number; firstMonth: string }>(
     `SELECT sum(n)::int AS total, sum(n_no_location)::int AS "noLocation", to_char(min(month), 'YYYY-MM') AS "firstMonth"
@@ -35,7 +35,7 @@ export type TypeRow = {
 
 /** Every request type in the lookup table, with how many requests it has (all years). */
 export async function getTypeCatalog(): Promise<TypeRow[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
   return query<TypeRow>(
     `SELECT c.sr_type AS type, c.category, c.department, c.type_group AS "group", c.note,

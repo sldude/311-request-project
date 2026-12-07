@@ -39,7 +39,7 @@ export type NsaDemo = {
 
 /** Demographic shares for every neighborhood (changes only when the table is reloaded). */
 export async function getDemographics(): Promise<NsaDemo[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("days");
   return query<NsaDemo>(
     `SELECT nsa_id AS "nsaId", population::float8 AS population,

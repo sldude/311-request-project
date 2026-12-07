@@ -3,6 +3,7 @@
 import "server-only";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { attachDatabasePool } from "@vercel/functions";
 import { Pool, type QueryResultRow } from "pg";
 
 function env(name: string): string {
@@ -16,7 +17,7 @@ function env(name: string): string {
 const RDS_CA = readFileSync(path.join(process.cwd(), "certs", "rds-us-east-2-bundle.crt"), "utf8");
 
 function makePool(): Pool {
-  return new Pool({
+  const pool = new Pool({
     host: env("DB_HOST"),
     port: Number(process.env.DB_PORT ?? 5432),
     database: env("DB_NAME"),
@@ -24,7 +25,7 @@ function makePool(): Pool {
     password: env("DB_PASSWORD"),
     ssl: { ca: RDS_CA, rejectUnauthorized: true },
     max: 2, // t4g.micro has few connections to spare
-    idleTimeoutMillis: 30_000,
+    idleTimeoutMillis: 10_000,
     connectionTimeoutMillis: 10_000,
     statement_timeout: 5_000, // Postgres cancels any query running > 5 s (same as the role's own limit)
     // If the network drops a connection, no answer (not even a timeout) ever arrives. Give up
@@ -33,6 +34,13 @@ function makePool(): Pool {
     keepAlive: true,
     application_name: "311-dashboard",
   });
+  // Vercel pauses the server between visits, so the idle timer above would never fire and unused
+  // connections would pile up to the role's limit. This keeps it awake until they are closed.
+  attachDatabasePool(pool);
+  // The database also closes connections left idle (idle_session_timeout, pipeline/db_setup.py).
+  // The pool then drops them; without a listener Node would treat that as a crash.
+  pool.on("error", (e) => console.warn(`Idle database connection closed: ${e.message}`));
+  return pool;
 }
 
 // Keep one pool across dev-server hot reloads (otherwise each edit opens new connections).

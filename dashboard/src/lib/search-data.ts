@@ -127,7 +127,7 @@ export async function getAddressSuggestions(text: string, nsa: number | null): P
 
 /** Type groups for the dropdown (all categories), alphabetical. */
 export async function getTypeGroups(): Promise<string[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("days");
   const rows = await query<{ g: string }>("SELECT DISTINCT type_group AS g FROM sr_type_category ORDER BY 1");
   return rows.map((r) => r.g);

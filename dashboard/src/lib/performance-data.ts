@@ -27,7 +27,7 @@ export type YearRow = {
 
 /** One row per created year, 2010 → now, for a category and optional department. */
 export async function getYearRows(cat: CategoryId, dept: string): Promise<YearRow[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
   return query<YearRow>(
     `SELECT extract(year FROM month)::int AS year, sum(n)::int AS n, sum(n_closed)::int AS closed,
@@ -43,7 +43,7 @@ export type DeptYearRow = YearRow & { department: string };
 
 /** Per department, for `year` and the year before (for "vs. last year"). */
 export async function getDeptYearRows(cat: CategoryId, year: number): Promise<DeptYearRow[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
   return query<DeptYearRow>(
     `SELECT ${DEPT} AS department, extract(year FROM month)::int AS year,
@@ -64,7 +64,7 @@ export type FlowRow = { month: string; created: number; closed: number };
  * which include requests without a location, like mv_city_monthly.
  */
 export async function getMonthlyFlow(cat: CategoryId, dept: string): Promise<FlowRow[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
   return query<FlowRow>(
     `WITH cr AS (
@@ -86,7 +86,7 @@ export type OpenRow = { department: string; month: string; open: number };
 
 /** Requests still open today, per department and created month (all departments). */
 export async function getOpenByMonth(cat: CategoryId): Promise<OpenRow[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
   return query<OpenRow>(
     `SELECT ${DEPT} AS department, to_char(month, 'YYYY-MM') AS month, sum(n - n_closed)::int AS open

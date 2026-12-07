@@ -21,7 +21,7 @@ export type TypeStat = {
 
 /** Every type with requests in `year` for the city (nsaId 0) or one neighborhood. */
 export async function getTypeStats(nsaId: number, cat: CategoryId, year: number): Promise<TypeStat[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
   // Counts: citywide from mv_city_monthly (includes requests without a location),
   // neighborhood from mv_nsa_monthly. Months are Baltimore-local calendar months.
@@ -53,7 +53,7 @@ export async function getTypeStats(nsaId: number, cat: CategoryId, year: number)
 
 /** Years that have data, newest first (for the year picker). */
 export async function getYears(): Promise<number[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
   const rows = await query<{ year: number }>(
     `SELECT DISTINCT year::int AS year FROM mv_close_time_stats WHERE nsa_id = 0 AND sr_type = '(all)' ORDER BY 1 DESC`);

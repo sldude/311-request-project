@@ -14,7 +14,7 @@ export const MIN_POPULATION = 500;
 
 /** Newest request date in the data (YYYY-MM-DD). */
 export async function getAsOf(): Promise<string> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
   const [r] = await query<{ as_of: string }>("SELECT max(as_of)::text AS as_of FROM mv_ytd_yoy");
   return r.as_of;
@@ -22,7 +22,7 @@ export async function getAsOf(): Promise<string> {
 
 /** All 279 neighborhood outlines as GeoJSON, simplified (~120 KB). Boundaries rarely change. */
 export async function getNsaGeojson(): Promise<unknown> {
-  "use cache";
+  "use cache: remote";
   cacheLife("days");
   const [r] = await query<{ fc: unknown }>(
     `SELECT json_build_object('type', 'FeatureCollection', 'features', json_agg(json_build_object(
@@ -46,7 +46,7 @@ export type NsaRow = {
  * (group = null: the whole category), its category total and most common type group.
  */
 export async function getNsaRanking(cat: CategoryId, group: string | null): Promise<NsaRow[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
   return query<NsaRow>(
     `WITH t AS (
@@ -73,7 +73,7 @@ export type GroupOption = { group: string; ytd: number };
 
 /** Type groups in the category with requests this year, most common first (map dropdown). */
 export async function getTypeGroupOptions(cat: CategoryId): Promise<GroupOption[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
   return query<GroupOption>(
     `SELECT coalesce(c.type_group, y.sr_type) AS "group", sum(ytd_n)::int AS ytd
@@ -87,7 +87,7 @@ export async function getTypeGroupOptions(cat: CategoryId): Promise<GroupOption[
 
 /** id + name of every neighborhood, alphabetical (sidebar). */
 export async function getNsaList(): Promise<{ id: number; name: string }[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("days");
   return query<{ id: number; name: string }>("SELECT nsa_id AS id, name FROM neighborhoods ORDER BY name");
 }
@@ -98,7 +98,7 @@ export type NsaInfo = {
 };
 
 export async function getNsaInfo(id: number): Promise<NsaInfo | undefined> {
-  "use cache";
+  "use cache: remote";
   cacheLife("days");
   const [r] = await query<NsaInfo>(
     `SELECT nsa_id AS "nsaId", name, population::int AS population, total_units::int AS units,
@@ -134,7 +134,7 @@ const DEMO_COLS = (agg: (c: string) => string) => `
 
 /** One neighborhood's demographic counts, and the same summed over all neighborhoods (Baltimore). */
 export async function getNsaDemographics(id: number): Promise<{ nsa: DemoCounts; city: DemoCounts } | undefined> {
-  "use cache";
+  "use cache: remote";
   cacheLife("days");
   const [nsa] = await query<DemoCounts>(
     `SELECT ${DEMO_COLS((c) => `coalesce(${c}, 0)::int`)}, med_age::float8 AS "medAge"
@@ -163,7 +163,7 @@ export function medianFromBands(ages: number[]): number | null {
  * month, filtering out ~640k rows (about 10× slower).
  */
 export async function getNsaMonthly(id: number, cat: CategoryId, asOf: string) {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
   return query<{ month: string; dept: string; n: number }>(
     `SELECT to_char(month, 'YYYY-MM') AS month, coalesce(c.department, 'Unassigned') AS dept, sum(n)::int AS n
@@ -183,7 +183,7 @@ export type NsaTypeRow = { group: string; ytd: number; prevYtd: number; lq: numb
  * lq 2.0 = this type makes up twice as large a share here as citywide.
  */
 export async function getNsaTypes(id: number, cat: CategoryId, limit = 20): Promise<NsaTypeRow[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
   return query<NsaTypeRow>(
     `WITH t AS (
@@ -207,7 +207,7 @@ export async function getNsaTypes(id: number, cat: CategoryId, limit = 20): Prom
 
 /** Requests by weekday (1 = Mon) and hour for one year; all request types (the view has no type split). */
 export async function getNsaWeekdayHour(id: number, year: number) {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
   return query<{ dow: number; hour: number; n: number }>(
     `SELECT dow, hour, n::int AS n FROM mv_weekday_hour WHERE nsa_id = $1 AND year = $2`,
@@ -219,7 +219,7 @@ export type RepeatRow = { address: string; n: number; nTypes: number; topType: s
 
 /** Addresses with the most requests this year (3+), all request types. */
 export async function getNsaRepeatAddresses(id: number, year: number, limit = 15): Promise<RepeatRow[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
   return query<RepeatRow>(
     `SELECT sample_address AS address, n::int AS n, n_types::int AS "nTypes", top_type AS "topType",
@@ -257,7 +257,7 @@ export type PeriodCounts = { group: string; n: Record<number, number>; open: Rec
  * period needs no new query).
  */
 export async function getNsaPeriodCounts(id: number, cat: CategoryId, asOf: string): Promise<PeriodCounts[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
   const rows = await query<Record<string, string | number>>(
     `WITH p AS MATERIALIZED (
@@ -289,7 +289,7 @@ export async function getNsaPeriodCounts(id: number, cat: CategoryId, asOf: stri
  */
 export async function getNsaPoints(id: number, cat: CategoryId, group: string | null, days: number,
   asOf: string): Promise<PointsResult> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
   // $3 = the type group, or the category when no group is chosen ('all' = no type filter).
   const typeFilter = group
@@ -348,7 +348,7 @@ export type NsaYearRow = {
  * (+1 h keeps types closed "instantly", median 0, from dividing by zero.)
  */
 export async function getNsaYearSummary(cat: CategoryId, year: number, group: string | null = null): Promise<NsaYearRow[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
   return query<NsaYearRow>(
     `WITH m AS (
@@ -387,7 +387,7 @@ export type NsaMedian = { nsaId: number; timed: number; medianHrs: number }; // 
  * (e.g. trash can issues) are computed from the requests themselves (a few seconds, then cached).
  */
 export async function getNsaMedians(cat: CategoryId, year: number, group: string): Promise<NsaMedian[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
   const types = (await query<{ t: string }>(
     `SELECT sr_type AS t FROM mv_close_time_stats ${CAT_JOIN}
