@@ -3,7 +3,8 @@
 // (citywide) and each neighborhood page (with "vs. city" columns).
 import type { ReactNode } from "react";
 import { RowNumber, SortBody, SortTable, SortTh } from "@/components/SortTable";
-import { Card, Change, Pills } from "@/components/ui";
+import { Card, Change } from "@/components/ui";
+import YearPicker, { olderRateNote } from "@/components/YearPicker";
 import { fmtHours, fmtInt } from "@/lib/format";
 import type { TypeStat } from "@/lib/type-ranking-data";
 
@@ -63,13 +64,13 @@ export default function TypeRankings(p: Props) {
     `${minTimed} closed requests (${timed.length} qualify); duplicates and transfers are excluded.` +
     (compare ? " \"vs. city\": red = more requests per resident / slower than citywide for the same type, green = fewer / faster." : "") +
     (compare && !perResident ? ` Per-resident comparison needs ${MIN_POP}+ residents.` : "") +
-    (year === currentYear ? " This year's slow requests are often still open, so its close times look faster than they will end up." : "");
+    (year === currentYear ? " This year's slow requests are often still open, so its close times look faster than they will end up." : "") +
+    (perResident && olderRateNote(year) ? ` ${olderRateNote(year)}` : "");
 
   return (
     <Card title={p.title ?? `Request types compared, ${year}`} note={note}>
       <div className="mb-3">
-        <Pills label="Year" current={String(year)} link={(y) => p.yearLink(Number(y))}
-          options={years.map((y) => [String(y), y === currentYear ? `${y} so far` : String(y)] as const)} />
+        <YearPicker year={year} years={years} currentYear={currentYear} link={p.yearLink} />
       </div>
       {p.summary}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">

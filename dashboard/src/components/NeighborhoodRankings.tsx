@@ -2,7 +2,8 @@
 // resident, fastest and slowest to close (type by type, compared with the city).
 import Link from "next/link";
 import { RowNumber, SortBody, SortTable, SortTh } from "@/components/SortTable";
-import { Card, Change, Pills } from "@/components/ui";
+import { Card, Change } from "@/components/ui";
+import YearPicker, { olderRateNote } from "@/components/YearPicker";
 import { fmtRate } from "@/lib/choropleth";
 import { fmtChange, fmtInt } from "@/lib/format";
 import { MIN_SPEED_TIMED, type NsaYearRow } from "@/lib/neighborhood-data";
@@ -39,13 +40,13 @@ export default function NeighborhoodRankings({ rows, year, years, currentYear, y
     `over the neighborhood's types (each type's weight capped so one type logged in bulk can't dominate); ` +
     `needs ${MIN_SPEED_TIMED}+ closed requests (${timed.length} neighborhoods qualify). ` +
     (typical !== null ? `The typical neighborhood is ${fmtChange(typical - 1)} vs. citywide medians, because a few ` +
-      `neighborhoods log many instantly-closed requests that pull citywide medians down.` : "");
+      `neighborhoods log many instantly-closed requests that pull citywide medians down. ` : "") +
+    olderRateNote(year);
 
   return (
     <Card title={`Neighborhoods compared, ${year}`} note={note}>
       <div className="mb-3">
-        <Pills label="Year" current={String(year)} link={(y) => yearLink(Number(y))}
-          options={years.map((y) => [String(y), y === currentYear ? `${y} so far` : String(y)] as const)} />
+        <YearPicker year={year} years={years} currentYear={currentYear} link={yearLink} />
       </div>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Table title={`Most ${noun} per resident`} heads={["Per 1,000", "vs. city"]} dir="desc" detailSuffix={detailSuffix}

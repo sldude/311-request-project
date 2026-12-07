@@ -60,9 +60,6 @@ export async function getYears(): Promise<number[]> {
   return rows.map((r) => r.year);
 }
 
-// How many years the year picker offers (newest first).
-export const YEAR_CHOICES = 6;
-
 /**
  * Year from the URL (?year=), if it has data; otherwise the last COMPLETE year,
  * because the current year's close times are biased fast (slow requests still open).

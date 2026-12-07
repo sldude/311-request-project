@@ -85,6 +85,20 @@ export async function getTypeGroupOptions(cat: CategoryId): Promise<GroupOption[
   );
 }
 
+/** Type groups in the category with requests created in `year`, most common first (Equity dropdown). */
+export async function getTypeGroupsInYear(cat: CategoryId, year: number): Promise<{ group: string; n: number }[]> {
+  "use cache: remote";
+  cacheLife("hours");
+  return query<{ group: string; n: number }>(
+    `SELECT coalesce(c.type_group, sr_type) AS "group", sum(n)::int AS n
+     FROM mv_nsa_monthly ${CAT_JOIN}
+     WHERE nsa_id > 0 AND month >= make_date($2, 1, 1) AND month < make_date($2 + 1, 1, 1) AND ${CAT_WHERE}
+     GROUP BY 1 HAVING sum(n) > 0
+     ORDER BY 2 DESC`,
+    [cat, year],
+  );
+}
+
 /** id + name of every neighborhood, alphabetical (sidebar). */
 export async function getNsaList(): Promise<{ id: number; name: string }[]> {
   "use cache: remote";

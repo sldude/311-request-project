@@ -22,7 +22,7 @@ import {
   getNsaDemographics, getNsaPeriodCounts, getNsaRepeatAddresses, getNsaTypes, getNsaWeekdayHour, getNsaYearSummary,
 } from "@/lib/neighborhood-data";
 import { getNsaSvi } from "@/lib/svi-data";
-import { YEAR_CHOICES, getTypeStats, getYears, pickYear } from "@/lib/type-ranking-data";
+import { getTypeStats, getYears, pickYear } from "@/lib/type-ranking-data";
 
 type Params = Promise<{ id: string }>;
 type SP = Promise<Record<string, string | string[] | undefined>>;
@@ -210,7 +210,7 @@ async function Neighborhood({ params, searchParams }: { params: Params; searchPa
       </Card>
 
       {/* How it compares with the city (own year picker). */}
-      <TypeRankings stats={typeStats} year={rankYear} years={years.slice(0, YEAR_CHOICES)}
+      <TypeRankings stats={typeStats} year={rankYear} years={years}
         currentYear={year} minTimed={MIN_TIMED_NSA} where={`in ${nsa.name}`}
         title={`${nsa.name} compared with Baltimore overall, ${rankYear}`}
         compare={{ population: nsa.population, cityPopulation }}

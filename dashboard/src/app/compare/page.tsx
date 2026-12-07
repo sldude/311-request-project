@@ -11,6 +11,7 @@ import CompareTrend, { type TrendSeries } from "@/components/CompareTrend";
 import GroupedSelect from "@/components/GroupedSelect";
 import { SortBody, SortTable, SortTh, type SortValue } from "@/components/SortTable";
 import { Card, CategoryFilter, GAP_NOTE, MIN_PREV, Pills, href } from "@/components/ui";
+import YearPicker, { olderRateNote } from "@/components/YearPicker";
 import { ACS_MEASURES, fmtAcs, fmtAcsMargin, getNsaAcs, type AcsId, type AcsValue, type NsaAcs } from "@/lib/acs-data";
 import { categoryInfo, parseCategory, DEFAULT_CATEGORY } from "@/lib/categories";
 import { fmtRate } from "@/lib/choropleth";
@@ -28,7 +29,7 @@ import {
   medianFromBands, type DemoCounts, type NsaRow,
 } from "@/lib/neighborhood-data";
 import { SVI_SCORES, fmtSvi, getNsaSvi, type NsaSvi } from "@/lib/svi-data";
-import { YEAR_CHOICES, getTypeStats, getYears, pickYear, type TypeStat } from "@/lib/type-ranking-data";
+import { getTypeStats, getYears, pickYear, type TypeStat } from "@/lib/type-ranking-data";
 
 type SP = Promise<Record<string, string | string[] | undefined>>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
@@ -128,15 +129,14 @@ async function Compare({ searchParams }: { searchParams: SP }) {
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
         <span className="flex items-center gap-2">
           <span className="text-zinc-500">Year</span>
-          <Pills label="Year" current={String(year)}
-            options={years.slice(0, YEAR_CHOICES).map((y) => [String(y), y === currentYear ? `${y} (so far)` : String(y)] as const)}
-            link={(y) => here({ year: y })} />
+          <YearPicker year={year} years={years} currentYear={currentYear} link={(y) => here({ year: y })} />
         </span>
         <span className="flex items-center gap-2">
           <span className="text-zinc-500">Show</span>
           <Pills label="Scale" current={scale} options={SCALES} link={(s) => here({ scale: s === "count" ? "count" : undefined })} />
         </span>
       </div>
+      {olderRateNote(year) && <p className="text-xs text-zinc-500">{olderRateNote(year)}</p>}
     </>
   );
 

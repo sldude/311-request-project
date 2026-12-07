@@ -8,6 +8,7 @@ import { RowNumber, SortBody, SortTable, SortTh } from "@/components/SortTable";
 import TypeRankings from "@/components/TypeRankings";
 import TypeSelect from "@/components/TypeSelect";
 import { Card, CategoryFilter, Change, GAP_NOTE, MIN_PREV, NewBadge, Pills, href } from "@/components/ui";
+import YearPicker from "@/components/YearPicker";
 import { categoryInfo, parseCategory } from "@/lib/categories";
 import { fmtLq, fmtRate, metricsFor, parseMetric, shade } from "@/lib/choropleth";
 import { fmtChange, fmtDate, fmtHours, fmtInt } from "@/lib/format";
@@ -15,7 +16,7 @@ import {
   MIN_POPULATION, MIN_SPEED_TIMED, MIN_SPEED_TIMED_TYPE, getAsOf, getNsaMedians, getNsaRanking, getNsaYearSummary,
   getTypeGroupOptions, type NsaRow, type NsaYearRow,
 } from "@/lib/neighborhood-data";
-import { CITY, YEAR_CHOICES, getTypeStats, getYears, pickYear } from "@/lib/type-ranking-data";
+import { CITY, getTypeStats, getYears, pickYear } from "@/lib/type-ranking-data";
 
 export const metadata = { title: "Neighborhoods · Baltimore 311" };
 
@@ -165,8 +166,7 @@ async function Neighborhoods({ searchParams }: { searchParams: SP }) {
             baseParams={{ ...(cat === "complaint" ? {} : { category: cat }), metric, ...(yearParam ? { year: yearParam } : {}) }} />
           <Pills label="Map measure" options={metrics} current={metric} link={(m) => self({ metric: m })} />
           {usesRankYear && (
-            <Pills label="Year" current={String(rankYear)} link={(y) => self({ year: y })}
-              options={years.slice(0, YEAR_CHOICES).map((y) => [String(y), String(y) === year ? `${y} so far` : String(y)] as const)} />
+            <YearPicker year={rankYear} years={years} currentYear={Number(year)} link={(y) => self({ year: String(y) })} />
           )}
         </div>
         <NsaChoropleth shades={shades} legend={legend} legendTitle={metricTitle} linkSuffix={detailSuffix} />
@@ -227,11 +227,11 @@ async function Neighborhoods({ searchParams }: { searchParams: SP }) {
         </div>
       </Card>
 
-      <NeighborhoodRankings rows={yearSummary} year={rankYear} years={years.slice(0, YEAR_CHOICES)}
+      <NeighborhoodRankings rows={yearSummary} year={rankYear} years={years}
         currentYear={Number(year)} noun={info.noun} detailSuffix={detailSuffix}
         yearLink={(y) => self({ year: String(y) })} />
 
-      <TypeRankings stats={cityTypes} year={rankYear} years={years.slice(0, YEAR_CHOICES)}
+      <TypeRankings stats={cityTypes} year={rankYear} years={years}
         currentYear={Number(year)} minTimed={MIN_TIMED_CITY} where="citywide"
         title={`Baltimore City overall: request types compared, ${rankYear}`}
         yearLink={(y) => self({ year: String(y) })} />

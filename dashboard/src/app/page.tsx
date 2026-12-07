@@ -8,7 +8,7 @@ import { Card, CategoryFilter, Change, GAP_NOTE, MIN_PREV, NewBadge, Tile, href 
 import { categoryInfo, parseCategory } from "@/lib/categories";
 import { fmtChange, fmtDate, fmtInt, fmtPct } from "@/lib/format";
 import { getDepartments, getKpis, getMonthlyByDepartment, getTopTypeGroups } from "@/lib/overview-data";
-import { CITY, YEAR_CHOICES, getTypeStats, getYears, pickYear } from "@/lib/type-ranking-data";
+import { CITY, getTypeStats, getYears, pickYear } from "@/lib/type-ranking-data";
 
 // Citywide, a type needs this many closed requests in the year to rank as fastest/slowest.
 const MIN_TIMED_CITY = 100;
@@ -126,7 +126,7 @@ async function Overview({ searchParams }: { searchParams: SP }) {
         </Card>
       </div>
 
-      <TypeRankings stats={typeStats} year={rankYear} years={years.slice(0, YEAR_CHOICES)}
+      <TypeRankings stats={typeStats} year={rankYear} years={years}
         currentYear={Number(year)} minTimed={MIN_TIMED_CITY} where="citywide"
         yearLink={(y) => href("/", { category: cat, year: y })} />
     </>

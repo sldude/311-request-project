@@ -9,7 +9,8 @@ import FlowChart from "@/components/FlowChart";
 import { SortBody, SortTable, SortTh } from "@/components/SortTable";
 import TypeSelect from "@/components/TypeSelect";
 import YearBucketsChart from "@/components/YearBucketsChart";
-import { Card, CategoryFilter, Change, Pills, Tile, href } from "@/components/ui";
+import { Card, CategoryFilter, Change, Tile, href } from "@/components/ui";
+import YearPicker from "@/components/YearPicker";
 import { estimateMedian, within } from "@/lib/buckets";
 import { categoryInfo, parseCategory } from "@/lib/categories";
 import { fmtDate, fmtHours, fmtInt, fmtPct } from "@/lib/format";
@@ -17,7 +18,7 @@ import { getAsOf } from "@/lib/neighborhood-data";
 import {
   AGE_BANDS, ageBand, getDeptYearRows, getMonthlyFlow, getOpenByMonth, getYearRows, type YearRow,
 } from "@/lib/performance-data";
-import { CITY, YEAR_CHOICES, getTypeStats, getYears, pickYear, type TypeStat } from "@/lib/type-ranking-data";
+import { CITY, getTypeStats, getYears, pickYear, type TypeStat } from "@/lib/type-ranking-data";
 
 // A request type needs this many timed closures in the year for its median to be shown/ranked.
 const MIN_TIMED = 20;
@@ -127,8 +128,7 @@ async function Performance({ searchParams }: { searchParams: SP }) {
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <div className="flex items-center gap-2 text-sm">
           <span className="text-zinc-500">Year created</span>
-          <Pills label="Year" current={String(year)} link={(y) => link({ year: y })}
-            options={years.slice(0, YEAR_CHOICES).map((y) => [String(y), y === currentYear ? `${y} so far` : String(y)] as const)} />
+          <YearPicker year={year} years={years} currentYear={currentYear} link={(y) => link({ year: y })} />
         </div>
         <TypeSelect path="/performance" param="dept" label="Department" current={dept || null}
           allLabel="All departments"
@@ -150,7 +150,7 @@ async function Performance({ searchParams }: { searchParams: SP }) {
         <Tile label="Closed within 1 day" value={curDay === null ? "—" : fmtPct(curDay)} sub={ptsSub(curDay, prevDay)} />
         <Tile label="Closed within 1 week" value={curWeek === null ? "—" : fmtPct(curWeek)} sub={ptsSub(curWeek, prevWeek)} />
         <Tile label="Typical close time (median)" value={fmtMedian(estimateMedian(cur.b))}
-          sub={`${year - 1}: ${fmtMedian(estimateMedian(prev.b))} · estimated from time ranges`} />
+          sub={`${prev.timed ? `${year - 1}: ${fmtMedian(estimateMedian(prev.b))} · ` : ""}estimated from time ranges`} />
         <Tile label="Still open today (all years)" value={fmtInt(openTotal)}
           sub={`${fmtInt(openOld)} opened over a year ago`} />
       </section>
@@ -169,8 +169,8 @@ async function Performance({ searchParams }: { searchParams: SP }) {
         <FlowChart rows={flow} noun={info.noun} />
       </Card>
 
-      <Card title={`Open ${info.noun} by age`}
-        note={`${fmtInt(openTotal)} requests are not marked closed. Age = months since the month the request was created. Many requests open for years were likely never updated in the city's system rather than still being worked on.`}>
+      <Card title={`Open ${info.noun} by department and age${dept ? ` · ${dept}` : ""}`}
+        note={`${fmtInt(openTotal)} requests are not marked closed. Each bar is the department that usually handles that type of request${backlog.some((x) => x.d === "Multiple") ? " (“Multiple” = no single department handles at least 60% of them)" : ""}. Age = months since the month the request was created. Many requests open for years were likely never updated in the city's system rather than still being worked on.`}>
         {backlog.length === 0 ? <p className="text-sm text-zinc-500">No open requests.</p> : (
           <BacklogChart departments={backlog.map((x) => x.d)} bands={AGE_BANDS.map((b) => b.label)}
             counts={backlog.map((x) => x.c)} />

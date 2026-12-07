@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import TypeCatalog from "@/components/TypeCatalog";
 import { getAboutStats, getTypeCatalog } from "@/lib/about-data";
 import { CATEGORIES, type CategoryId } from "@/lib/categories";
+import { CENSUS_NOTICE, NOT_ENDORSED } from "@/lib/credits";
 import { fmtDate, fmtInt, fmtPct } from "@/lib/format";
 import { MIN_POPULATION } from "@/lib/neighborhood-data";
 
@@ -13,6 +14,8 @@ const REPO = "https://github.com/sldude/311-request-project";
 const OPEN_BALTIMORE = "https://data.baltimorecity.gov";
 const LIVE_FEED =
   "https://services1.arcgis.com/UWYHeuuJISiGmgXx/arcgis/rest/services/311_Customer_Service_Requests_current/FeatureServer/0";
+
+const SVI_DOWNLOAD = "https://www.atsdr.cdc.gov/place-health/php/svi/svi-data-documentation-download.html";
 
 const SECTIONS = [
   ["what", "What this is"],
@@ -23,6 +26,7 @@ const SECTIONS = [
   ["issues", "Known data issues"],
   ["how", "How the numbers are built"],
   ["sharing", "Using and sharing"],
+  ["credits", "Credits and terms"],
 ] as const;
 
 const CATEGORY_ABOUT: Record<Exclude<CategoryId, "all">, string> = {
@@ -99,8 +103,18 @@ async function About() {
         <p>
           This dashboard turns those records, <b>{fmtInt(s.total)} requests</b> from {s.firstMonth.slice(0, 4)} through{" "}
           {fmtDate(s.asOf)}, into trends, maps and comparisons: how many requests come in, where, how quickly the
-          city closes them, and how neighborhoods compare. It is an independent project built on the city&apos;s
-          open data, not an official City of Baltimore product.
+          city closes them, and how neighborhoods compare.
+        </p>
+        <p>
+          To show who lives in the places behind the requests, it adds two national sources. The Census Bureau&apos;s{" "}
+          <b>American Community Survey (ACS)</b> covers income, poverty, education, internet access and more. The{" "}
+          <b>Social Vulnerability Index (SVI)</b> from CDC/ATSDR scores how hard a disaster or disease outbreak could hit a
+          community. You can map them next to 311 requests on the <L href="/equity">Equity</L> page, compare up to four
+          neighborhoods on <L href="/compare">Compare</L>, or see them on any neighborhood&apos;s own page.
+        </p>
+        <p>
+          This is an independent project built on public data, not an official product of the City of Baltimore or any
+          other agency.
         </p>
       </Section>
 
@@ -279,6 +293,39 @@ async function About() {
           <li>To look up a single request, use <L href="/search">Search</L> with its number (e.g. 26-01025521) or address.</li>
           <li>Spotted something that looks wrong? Open an issue on <A href={`${REPO}/issues`}>GitHub</A>.</li>
         </ul>
+      </Section>
+
+      <Section id="credits" title="Credits and terms">
+        <p>{CENSUS_NOTICE} {NOT_ENDORSED}</p>
+        <ul className="list-disc space-y-1.5 pl-5">
+          <li>
+            <b>City of Baltimore:</b> 311 requests from <A href={OPEN_BALTIMORE}>Open Baltimore</A>; neighborhood boundaries
+            from the Department of Planning. The city provides its data for information only and does not guarantee that it
+            is complete or accurate.
+          </li>
+          <li>
+            <b>U.S. Census Bureau:</b> American Community Survey, 2020–2024 five-year estimates by block group, and 2020
+            Census housing counts and block boundaries. The originals are free at <A href="https://data.census.gov">data.census.gov</A>.
+          </li>
+          <li>
+            <b>CDC/ATSDR:</b> Social Vulnerability Index scores by census tract, available{" "}
+            <A href={SVI_DOWNLOAD}>on the agency&apos;s website</A> at no charge. Citation: Centers for Disease Control and
+            Prevention/ Agency for Toxic Substances and Disease Registry/ Geospatial Research, Analysis, and Services Program.
+            CDC/ATSDR Social Vulnerability Index 2022 Database Maryland. {SVI_DOWNLOAD.replace("https://www.", "")}. Accessed
+            on December 7, 2026.
+          </li>
+          <li>
+            <b>Background maps:</b> <A href="https://openfreemap.org">OpenFreeMap</A>,{" "}
+            <A href="https://www.openmaptiles.org">OpenMapTiles</A> and{" "}
+            <A href="https://www.openstreetmap.org/copyright">OpenStreetMap</A> contributors.
+          </li>
+        </ul>
+        <p>
+          The Census Bureau and CDC/ATSDR do not publish these figures for Baltimore&apos;s neighborhoods. The neighborhood
+          versions here are this project&apos;s own estimates, calculated from their published areas, so any errors in them
+          are ours. <a href="#issues" className="text-blue-700 underline hover:no-underline dark:text-blue-400">Known data
+          issues</a> explains how far to trust them.
+        </p>
       </Section>
     </>
   );

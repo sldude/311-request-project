@@ -7,14 +7,15 @@ import { Suspense } from "react";
 import GroupedSelect from "@/components/GroupedSelect";
 import LinkedMaps, { type MapSide } from "@/components/LinkedMaps";
 import TypeSelect from "@/components/TypeSelect";
-import { Card, CategoryFilter, Pills, href } from "@/components/ui";
+import { Card, CategoryFilter, href } from "@/components/ui";
+import YearPicker, { olderRateNote } from "@/components/YearPicker";
 import { categoryInfo, parseCategory } from "@/lib/categories";
 import { DEFAULT_X, DEFAULT_Y, equityMeasures, measureMap, parseMeasure, type EquityMeasure } from "@/lib/equity-measures";
 import { fmtDate, fmtInt } from "@/lib/format";
 import {
-  MIN_POPULATION, MIN_SPEED_TIMED_TYPE, getAsOf, getNsaYearSummary, getTypeGroupOptions,
+  MIN_POPULATION, MIN_SPEED_TIMED_TYPE, getAsOf, getNsaYearSummary, getTypeGroupsInYear,
 } from "@/lib/neighborhood-data";
-import { YEAR_CHOICES, getYears, pickYear } from "@/lib/type-ranking-data";
+import { getYears, pickYear } from "@/lib/type-ranking-data";
 
 type SP = Promise<Record<string, string | string[] | undefined>>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
@@ -33,11 +34,12 @@ async function Equity({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const cat = parseCategory(sp.category);
   const info = categoryInfo(cat);
-  const [asOf, years, options] = await Promise.all([getAsOf(), getYears(), getTypeGroupOptions(cat)]);
+  const [asOf, years] = await Promise.all([getAsOf(), getYears()]);
   const currentYear = Number(asOf.slice(0, 4));
   const year = pickYear(sp.year, years, currentYear);
   const partial = year === currentYear;
-  // Only accept a type that exists in this category (e.g. after switching category).
+  const options = await getTypeGroupsInYear(cat, year);
+  // Only accept a type that exists in this category and year (e.g. after switching category).
   const type = options.some((o) => o.group === first(sp.type)) ? first(sp.type)! : null;
 
   const measures = equityMeasures(type !== null);
@@ -46,6 +48,12 @@ async function Equity({ searchParams }: { searchParams: SP }) {
   // SVI is calculated from census survey data, so it resembles those maps by design.
   const sviOverlap = [x, y].some((m) => m.source === "svi") && [x, y].some((m) => m.source === "acs" || m.source === "city");
   const sviParts = x.source === "svi" && y.source === "svi" && x.id !== y.id && (x.id === "svi" || y.id === "svi");
+  // Older years: rates use 2020 population, and the other maps describe recent years.
+  const older = [
+    [x, y].some((m) => m.id === "rate") && olderRateNote(year),
+    year < 2020 && [x, y].some((m) => m.source !== "311")
+      && `The 311 map shows ${year}, but the other map describes about 2020 or later. Neighborhoods may have changed in between.`,
+  ].filter(Boolean).join(" ");
   const rows = await getNsaYearSummary(cat, year, type);
   const requests = { cat, year, type, rows, what: type ?? `All ${info.noun}`, period: `${year}${partial ? " so far" : ""}` };
   const [mapX, mapY] = await Promise.all([measureMap(x, requests), measureMap(y, requests)]);
@@ -91,11 +99,10 @@ async function Equity({ searchParams }: { searchParams: SP }) {
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <div className="flex items-center gap-2 text-sm">
           <span className="text-zinc-500">Year</span>
-          <Pills label="Year" current={String(year)} link={(y) => link({ year: y })}
-            options={years.slice(0, YEAR_CHOICES).map((y) => [String(y), y === currentYear ? `${y} so far` : String(y)] as const)} />
+          <YearPicker year={year} years={years} currentYear={currentYear} link={(y) => link({ year: y })} />
         </div>
         <TypeSelect path="/equity" current={type} allLabel={`All ${info.noun}`}
-          options={options.map((o) => ({ group: o.group, n: o.ytd }))}
+          options={options.map((o) => ({ group: o.group, n: o.n }))}
           baseParams={keep("type")} />
         {!uses311 && <span className="text-xs text-zinc-500">Category, year and request type only change 311 maps; neither map shows one now.</span>}
       </div>
@@ -103,6 +110,12 @@ async function Equity({ searchParams }: { searchParams: SP }) {
       {partial && uses311 && (
         <p className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
           {year} is not over: slow requests are still open, so close times look faster and more requests look open than will end up.
+        </p>
+      )}
+
+      {uses311 && older && (
+        <p className="rounded border border-zinc-300 bg-zinc-50 px-3 py-2 text-sm text-zinc-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+          {older}
         </p>
       )}
 
