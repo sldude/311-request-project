@@ -1,6 +1,8 @@
 // /health — checks the database connection. Always live (never cached).
+// Only with `npm run dev`: it names the database user and tables, so the public site answers "not found".
 import { SortBody, SortTable, SortTh } from "@/components/SortTable";
 import { Suspense } from "react";
+import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { query } from "@/lib/db";
 
@@ -68,6 +70,7 @@ async function HealthReport() {
 }
 
 export default function HealthPage() {
+  if (process.env.NODE_ENV === "production") notFound();
   return (
     <main className="mx-auto w-full max-w-3xl p-8 space-y-6">
       <h1 className="text-2xl font-semibold">Dashboard health check</h1>

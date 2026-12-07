@@ -7,7 +7,8 @@ Reads connection settings from .env (see .env.example), then:
 2. enables the PostGIS extension
 3. creates (or updates the password of) a read-only login role for the
    dashboard. It may read every table in schema public, including tables
-   created later, but cannot change anything.
+   created later, but cannot change anything, and may open only
+   DASHBOARD_CONNECTIONS connections at once.
 4. connects as the read-only user to prove it can log in and cannot create tables
 5. (Stage 8) creates the sync_log table and a limited login role for the
    scheduled API update (GitHub Actions): it may read neighborhoods and
@@ -29,8 +30,11 @@ from dotenv import load_dotenv
 from psycopg import sql
 
 ROOT = Path(__file__).resolve().parent.parent
+RDS_CA = ROOT / "dashboard" / "certs" / "rds-us-east-2-bundle.crt"  # AWS's certificates: proves the server is our RDS
 REQUIRED = ["PGHOST", "PGPORT", "PGDATABASE", "PGUSER", "PGPASSWORD", "DASHBOARD_USER", "DASHBOARD_PASSWORD",
             "PIPELINE_USER", "PIPELINE_PASSWORD"]
+
+DASHBOARD_CONNECTIONS = 20  # of about 79, so a busy website can't block the daily update
 
 # Same definition the update script uses (kept here so setup can create it up front).
 SYNC_LOG_DDL = """
@@ -61,7 +65,7 @@ PIPELINE_GRANTS = {
 def connect(user: str, password: str, dbname: str | None = None) -> psycopg.Connection:
     return psycopg.connect(
         host=os.environ["PGHOST"], port=os.environ["PGPORT"], dbname=dbname or os.environ["PGDATABASE"],
-        user=user, password=password, sslmode="require", connect_timeout=10, autocommit=True,
+        user=user, password=password, sslmode="verify-full", sslrootcert=str(RDS_CA), connect_timeout=10, autocommit=True,
     )
 
 
@@ -101,7 +105,9 @@ def main() -> None:
             "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO {u}",
         ]:
             con.execute(sql.SQL(stmt).format(db=sql.Identifier(db), u=sql.Identifier(ro_user)))
-        print(f"read-only   : {'updated' if exists else 'created'} role {ro_user}")
+        con.execute(sql.SQL("ALTER ROLE {} CONNECTION LIMIT {}").format(
+            sql.Identifier(ro_user), sql.Literal(DASHBOARD_CONNECTIONS)))
+        print(f"read-only   : {'updated' if exists else 'created'} role {ro_user} (max {DASHBOARD_CONNECTIONS} connections)")
 
     with connect(ro_user, ro_pw) as ro:
         print(f"login check : {ro_user} connected OK")

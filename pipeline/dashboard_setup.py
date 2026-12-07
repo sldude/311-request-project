@@ -80,6 +80,7 @@ from dotenv import load_dotenv
 from psycopg import sql
 
 ROOT = Path(__file__).resolve().parent.parent
+RDS_CA = ROOT / "dashboard" / "certs" / "rds-us-east-2-bundle.crt"  # AWS's certificates: proves the server is our RDS
 TZ = "America/New_York"
 CITY = 0                      # nsa_id used for "all of Baltimore" rows
 REPEAT_MIN = 3                # mv_repeat_addresses keeps addresses with at least this many requests
@@ -311,6 +312,17 @@ BASE_INDEXES = [
     " ON requests (sr_type, created_date, service_request_num) WHERE NOT is_deleted",
     "CREATE INDEX CONCURRENTLY IF NOT EXISTS requests_no_location_type_created_idx"
     " ON requests_no_location (sr_type, created_date, service_request_num) WHERE NOT is_deleted",
+    # Search by neighborhood + "Open": few requests are open, so without this Postgres reads
+    # thousands of closed ones to find a page of them (4-50 s). Holds only open requests, so it
+    # is small. The condition must stay the same as in dashboard/src/lib/search-data.ts.
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS requests_open_nsa_created_idx"
+    " ON requests (nsa_id, created_date, service_request_num)"
+    " WHERE NOT is_deleted AND sr_status NOT LIKE 'Closed%'",
+    # Search by neighborhood with "Closed" or any status: without this Postgres reads the whole
+    # city's newest requests to find a small neighborhood's (up to 19 s). No request number here,
+    # to keep it small: few requests share a timestamp, so sorting those is quick.
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS requests_nsa_created_idx"
+    " ON requests (nsa_id, created_date) WHERE NOT is_deleted",
 ]
 
 # Indexes from earlier versions that nothing uses any more; dropped to free space.
@@ -356,7 +368,7 @@ def union_sql(name: str) -> str:
 def connect(user: str, password: str) -> psycopg.Connection:
     return psycopg.connect(
         host=os.environ["PGHOST"], port=os.environ.get("PGPORT", "5432"), dbname=os.environ["PGDATABASE"],
-        user=user, password=password, sslmode="require", connect_timeout=10, autocommit=True,
+        user=user, password=password, sslmode="verify-full", sslrootcert=str(RDS_CA), connect_timeout=10, autocommit=True,
         # view builds run minutes with no traffic; keep the connection alive
         keepalives=1, keepalives_idle=30, keepalives_interval=10, keepalives_count=5,
     )

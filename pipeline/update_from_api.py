@@ -48,6 +48,7 @@ import standardize  # noqa: E402
 from db_setup import SYNC_LOG_DDL  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
+RDS_CA = ROOT / "dashboard" / "certs" / "rds-us-east-2-bundle.crt"  # AWS's certificates: proves the server is our RDS
 API_URL = ("https://services1.arcgis.com/UWYHeuuJISiGmgXx/arcgis/rest/services/"
            "311_Customer_Service_Requests_current/FeatureServer/0/query")
 PAGE_SIZE = 2000
@@ -70,7 +71,7 @@ def connect() -> psycopg.Connection:
     con = psycopg.connect(
         host=os.environ["PGHOST"], port=os.environ.get("PGPORT", "5432"), dbname=os.environ["PGDATABASE"],
         user=os.environ["PGUSER"], password=os.environ["PGPASSWORD"],
-        sslmode="require", connect_timeout=15, autocommit=True,
+        sslmode="verify-full", sslrootcert=str(RDS_CA), connect_timeout=15, autocommit=True,
         keepalives=1, keepalives_idle=30, keepalives_interval=10, keepalives_count=5,
     )
     con.execute("SET TimeZone = 'UTC'")

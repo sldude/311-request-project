@@ -26,7 +26,11 @@ function makePool(): Pool {
     max: 2, // t4g.micro has few connections to spare
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
-    statement_timeout: 10_000, // Postgres cancels any query running > 10 s
+    statement_timeout: 5_000, // Postgres cancels any query running > 5 s (same as the role's own limit)
+    // If the network drops a connection, no answer (not even a timeout) ever arrives. Give up
+    // and discard it, or it would block one of the few pool slots and fail later pages.
+    query_timeout: 7_000,
+    keepAlive: true,
     application_name: "311-dashboard",
   });
 }

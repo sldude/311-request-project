@@ -12,6 +12,7 @@ import { Card, href } from "@/components/ui";
 import { normalizeAddress, parseRequestNumber } from "@/lib/address";
 import { fmtHours } from "@/lib/format";
 import { getNsaList } from "@/lib/neighborhood-data";
+import { allowSearch } from "@/lib/rate-limit";
 import {
   PAGE_SIZE, SUGGESTION_LIMIT, getAddressSuggestions, getTypeGroups, isNarrow, searchRequests,
   type AddressSuggestion, type SearchFilters,
@@ -58,21 +59,24 @@ async function Search({ searchParams }: { searchParams: SP }) {
   const searched = Object.keys(sp).length > 0;
   const tooShort = !!address && address.length < MIN_ADDRESS;
 
+  // Too many searches in a minute: show the form and a message, but don't query.
+  const limited = searched && !(await allowSearch());
+
   // Address step 1: which addresses match the text? (skipped once one is chosen via ?addr=)
   const addrParam = one(sp.addr);
   let chosen = addrParam && normalizeAddress(addrParam) === addrParam ? addrParam : null;
   let suggestions: AddressSuggestion[] = [];
-  if (address && !tooShort && !chosen) {
+  if (address && !tooShort && !chosen && !limited) {
     suggestions = await getAddressSuggestions(address, nsa);
     if (suggestions.length === 1) chosen = suggestions[0].key; // only one: go straight to it
   }
-  const choosing = !!address && !tooShort && !chosen; // show the address list, not requests
+  const choosing = !!address && !tooShort && !chosen && !limited; // show the address list, not requests
 
   const filters: SearchFilters = { number, address: chosen, group, nsa, status, from, to, before };
   const narrow = isNarrow(filters);
 
   // Run the search; a failure becomes a message instead of an error page.
-  const outcome = searched && narrow && !tooShort && !choosing
+  const outcome = searched && !limited && narrow && !tooShort && !choosing
     ? await searchRequests(filters).then(
       (r) => ({ result: r, error: null }),
       (e: Error) => ({
@@ -179,7 +183,8 @@ async function Search({ searchParams }: { searchParams: SP }) {
         </p>
       )}
 
-      {searched && !narrow && !tooShort && !choosing && (
+      {limited && <p className="text-sm text-red-600">Too many searches. Please wait a minute and try again.</p>}
+      {searched && !limited && !narrow && !tooShort && !choosing && (
         <p className="text-sm text-amber-700 dark:text-amber-400">
           Enter a request number or address, or pick a request type or neighborhood. Status and dates only narrow those down.
         </p>

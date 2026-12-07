@@ -39,6 +39,7 @@ import psycopg
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parent.parent
+RDS_CA = ROOT / "dashboard" / "certs" / "rds-us-east-2-bundle.crt"  # AWS's certificates: proves the server is our RDS
 INTERIM = ROOT / "data" / "interim"
 CHUNK_ROWS = 500_000   # rows per COPY transaction
 FETCH_ROWS = 50_000    # rows pulled from DuckDB at a time
@@ -108,7 +109,7 @@ def connect(user: str | None = None, password: str | None = None) -> psycopg.Con
     return psycopg.connect(
         host=os.environ["PGHOST"], port=os.environ["PGPORT"], dbname=os.environ["PGDATABASE"],
         user=user or os.environ["PGUSER"], password=password or os.environ["PGPASSWORD"],
-        sslmode="require", connect_timeout=10, autocommit=True,
+        sslmode="verify-full", sslrootcert=str(RDS_CA), connect_timeout=10, autocommit=True,
         # Index builds run minutes with no traffic; without keepalives a home
         # router can silently drop the idle connection and the script hangs.
         keepalives=1, keepalives_idle=30, keepalives_interval=10, keepalives_count=5,
