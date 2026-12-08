@@ -11,6 +11,9 @@ import { MIN_POPULATION, MIN_SPEED_TIMED, MIN_SPEED_TIMED_TYPE, type NsaYearRow 
 
 export const DEMOGRAPHICS = [
   { id: "race", label: "Largest racial group" },
+  { id: "black", label: "% Black" },
+  { id: "white", label: "% white" },
+  { id: "asian", label: "% Asian" },
   { id: "hispanic", label: "% Hispanic/Latino" },
   { id: "renter", label: "% renters" },
   { id: "vacant", label: "% vacant housing" },

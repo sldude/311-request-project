@@ -2,11 +2,13 @@
 // The Compare map uses communityMap() for its ACS and SVI measures.
 // To add a data source, add its measures to equityMeasures() and a case to communityMap().
 import "server-only";
-import { ACS_MEASURES, getAcs } from "@/lib/acs-data";
+import type { Axis, ScatterPoint } from "@/components/EquityScatter";
+import { ACS_MEASURES, getAcs, isDollars } from "@/lib/acs-data";
 import type { CategoryId } from "@/lib/categories";
 import { DEMOGRAPHICS, equityOutcomes, getDemographics } from "@/lib/equity-data";
 import { acsShades, demographicShades, medianShades, outcomeShades, sviShades, type MapShades } from "@/lib/map-shades";
 import { getNsaMedians, type NsaYearRow } from "@/lib/neighborhood-data";
+import { linearFit } from "@/lib/regression";
 import { SVI_MEASURES, getSvi } from "@/lib/svi-data";
 
 const REQUESTS = "311 requests", CITY_FILE = "City neighborhood data", ACS = "Census survey (ACS)", SVI = "Vulnerability index (CDC)";
@@ -73,4 +75,40 @@ export async function communityMap(m: Exclude<EquityMeasure, { source: "311" }>)
       };
     }
   }
+}
+
+// --- Scatter plot ------------------------------------------------------------------
+
+const PERCENT: Axis = { scale: 100, suffix: "%", max: 100 };
+
+/** Units for one axis (no `unit` where the label already says it); null = a category, not a number (largest racial group). */
+function axisOf(m: EquityMeasure, map: MapShades): Axis | null {
+  if (m.source === "svi") return { scale: 1, unit: "score", max: 1 };
+  if (m.source === "acs") return isDollars(m.id) ? { scale: 0.001, unit: "$1,000s", prefix: "$", suffix: "k" } : PERCENT;
+  switch (m.id) {
+    case "race": return null;
+    case "med_age": return { scale: 1, unit: "years" };
+    case "rate": return { scale: 1 };
+    case "speed": return { scale: 100, unit: "% slower (+) or faster (−) than the city", suffix: "%", signed: true };
+    case "median": {
+      const longest = Math.max(0, ...Object.values(map.shades).map((s) => s.value ?? 0));
+      return longest < 48 ? { scale: 1, unit: "hours", suffix: " h" } : { scale: 1 / 24, unit: "days", suffix: " d" };
+    }
+    default: return PERCENT;
+  }
+}
+
+/** Neighborhoods coloured on both maps, as points with their regression line. null = a measure is not a number. */
+export function scatterData(x: EquityMeasure, mapX: MapShades, y: EquityMeasure, mapY: MapShades, names: Record<number, string>) {
+  const ax = axisOf(x, mapX), ay = axisOf(y, mapY);
+  if (!ax || !ay) return null;
+  const points = Object.entries(mapX.shades).flatMap<ScatterPoint>(([id, a]) => {
+    const b = mapY.shades[Number(id)];
+    if (a.value === undefined || b?.value === undefined) return [];
+    return [{
+      name: names[Number(id)] ?? "Neighborhood", x: a.value * ax.scale, y: b.value * ay.scale,
+      xLabel: a.label, yLabel: b.label, uncertain: !!(a.uncertain || b.uncertain),
+    }];
+  });
+  return { points, fit: linearFit(points), ax, ay };
 }

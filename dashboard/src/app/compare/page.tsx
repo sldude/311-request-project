@@ -11,7 +11,7 @@ import CompareTrend, { type TrendSeries } from "@/components/CompareTrend";
 import GroupedSelect from "@/components/GroupedSelect";
 import { SortBody, SortTable, SortTh, type SortValue } from "@/components/SortTable";
 import { Card, CategoryFilter, GAP_NOTE, MIN_PREV, Pills, href } from "@/components/ui";
-import YearPicker, { olderRateNote } from "@/components/YearPicker";
+import YearPicker, { YEAR_311_LABEL, YEAR_311_NOTE, olderRateNote } from "@/components/YearPicker";
 import { ACS_MEASURES, fmtAcs, fmtAcsMargin, getNsaAcs, type AcsId, type AcsValue, type NsaAcs } from "@/lib/acs-data";
 import { categoryInfo, parseCategory, DEFAULT_CATEGORY } from "@/lib/categories";
 import { fmtRate } from "@/lib/choropleth";
@@ -128,7 +128,7 @@ async function Compare({ searchParams }: { searchParams: SP }) {
       {/* All filters in one row above the sections. */}
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
         <span className="flex items-center gap-2">
-          <span className="text-zinc-500">Year</span>
+          <span className="text-zinc-500">{YEAR_311_LABEL}</span>
           <YearPicker year={year} years={years} currentYear={currentYear} link={(y) => here({ year: y })} />
         </span>
         <span className="flex items-center gap-2">
@@ -136,7 +136,7 @@ async function Compare({ searchParams }: { searchParams: SP }) {
           <Pills label="Scale" current={scale} options={SCALES} link={(s) => here({ scale: s === "count" ? "count" : undefined })} />
         </span>
       </div>
-      {olderRateNote(year) && <p className="text-xs text-zinc-500">{olderRateNote(year)}</p>}
+      <p className="-mt-4 text-xs text-zinc-500">{YEAR_311_NOTE} {olderRateNote(year)}</p>
     </>
   );
 

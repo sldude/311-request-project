@@ -20,7 +20,7 @@ This is an independent project, not an official City of Baltimore product.
 | Neighborhoods | A map and rankings of all 279 neighborhoods, with a detailed page for each |
 | Compare | Up to four neighborhoods side by side |
 | Performance | How long requests take to close, by department and type |
-| Equity | Any two maps next to each other: 311, demographics, ACS or SVI |
+| Equity | Any two maps next to each other: 311, demographics, ACS or SVI, plus a scatter plot of the two with a regression line and R² |
 | Search | Individual requests by number, address, type, neighborhood, status or date |
 | About the data | Definitions, known issues and credits, in plain language |
 

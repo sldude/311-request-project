@@ -41,11 +41,13 @@ export function demographicShades(demo: DemoId, rows: NsaDemo[]): MapShades {
   }
 
   const years = demo === "med_age";
-  const fmt = (x: number) => (years ? `${x.toFixed(0)} yrs` : pct(x));
+  // One decimal under 10%, so small groups don't get "0% to 0%" in the legend.
+  const fmt = (x: number) => (years ? `${x.toFixed(0)} yrs`
+    : `${(x * 100).toLocaleString("en-US", { maximumFractionDigits: x < 0.1 ? 1 : 0 })}%`);
   const values = new Map(kept.map((r) => [r.nsaId, r[demo]]));
-  const { colors, legend } = shade(values, "population", fmt);
+  const { colors, legend } = shade(values, "population", fmt, true);
   for (const [id, x] of values) {
-    if (x !== null && colors.has(id)) shades[id] = { color: colors.get(id)!, label: fmt(x) };
+    if (x !== null && colors.has(id)) shades[id] = { color: colors.get(id)!, label: fmt(x), value: x };
   }
   return { shades, legend };
 }
@@ -60,7 +62,7 @@ export function acsShades(id: AcsId, rows: AcsRow[]): MapShades {
   for (const r of rows) {
     const x = values.get(r.nsaId) ?? null;
     if (x !== null && colors.has(r.nsaId)) {
-      shades[r.nsaId] = { color: colors.get(r.nsaId)!, label: label(r), uncertain: !r.ok };
+      shades[r.nsaId] = { color: colors.get(r.nsaId)!, label: label(r), uncertain: !r.ok, value: x };
     }
   }
   return { shades, legend };
@@ -73,7 +75,7 @@ export function sviShades(rows: SviRow[]): MapShades {
   const shades: Record<number, Shade> = {};
   for (const [id, x] of values) {
     if (x !== null && colors.has(id)) {
-      shades[id] = { color: colors.get(id)!, label: `${fmtSvi(x)}, higher than about ${pct(x)} of Maryland census tracts` };
+      shades[id] = { color: colors.get(id)!, label: `${fmtSvi(x)}, higher than about ${pct(x)} of Maryland census tracts`, value: x };
     }
   }
   return { shades, legend };
@@ -93,7 +95,7 @@ export function outcomeShades(outcome: OutcomeId, rows: NsaYearRow[], oneType: b
   const { colors, legend } = shade(values, OUTCOME_SCALE[outcome], (x) => (outcome === "rate" ? fmtRateNum(x) : pct(x)));
   const shades: Record<number, Shade> = {};
   for (const [id, x] of values) {
-    if (x !== null && colors.has(id)) shades[id] = { color: colors.get(id)!, label: fmtOutcome(outcome, x) };
+    if (x !== null && colors.has(id)) shades[id] = { color: colors.get(id)!, label: fmtOutcome(outcome, x), value: x };
   }
   return { shades, legend };
 }
@@ -110,7 +112,7 @@ export function medianShades(medians: NsaMedian[], rows: NsaYearRow[]): MapShade
   const shades: Record<number, Shade> = {};
   for (const [id, x] of values) {
     if (x === null || !colors.has(id)) continue;
-    shades[id] = { color: colors.get(id)!, label: `${fmtHours(x)}${city ? ` (citywide ${fmtHours(city.medianHrs)})` : ""}` };
+    shades[id] = { color: colors.get(id)!, label: `${fmtHours(x)}${city ? ` (citywide ${fmtHours(city.medianHrs)})` : ""}`, value: x };
   }
   return { shades, legend };
 }

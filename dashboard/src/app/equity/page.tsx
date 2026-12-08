@@ -1,16 +1,19 @@
 // Equity page ("/equity"): two linked maps. Each can show any measure: 311 outcomes, city
 // demographics, ACS estimates or the Social Vulnerability Index. Hovering a neighborhood outlines it on both maps.
-// The page shows patterns side by side; it does not compute correlations.
+// Below them, a scatter plot of the same two measures with a regression line and R² (all neighborhoods count equally).
 // URL: ?category= ?year= (default last full year) ?type=<type group> ?x=<map 1> ?y=<map 2>
 // (measure ids from lib/equity-measures.ts). Category, year and type only affect 311 measures.
 import { Suspense } from "react";
+import EquityScatter from "@/components/EquityScatter";
 import GroupedSelect from "@/components/GroupedSelect";
 import LinkedMaps, { type MapSide } from "@/components/LinkedMaps";
 import TypeSelect from "@/components/TypeSelect";
 import { Card, CategoryFilter, href } from "@/components/ui";
-import YearPicker, { olderRateNote } from "@/components/YearPicker";
+import YearPicker, { YEAR_311_LABEL, YEAR_311_NOTE, olderRateNote } from "@/components/YearPicker";
 import { categoryInfo, parseCategory } from "@/lib/categories";
-import { DEFAULT_X, DEFAULT_Y, equityMeasures, measureMap, parseMeasure, type EquityMeasure } from "@/lib/equity-measures";
+import {
+  DEFAULT_X, DEFAULT_Y, equityMeasures, measureMap, parseMeasure, scatterData, type EquityMeasure,
+} from "@/lib/equity-measures";
 import { fmtDate, fmtInt } from "@/lib/format";
 import {
   MIN_POPULATION, MIN_SPEED_TIMED_TYPE, getAsOf, getNsaYearSummary, getTypeGroupsInYear,
@@ -98,14 +101,16 @@ async function Equity({ searchParams }: { searchParams: SP }) {
 
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <div className="flex items-center gap-2 text-sm">
-          <span className="text-zinc-500">Year</span>
+          <span className="text-zinc-500">{YEAR_311_LABEL}</span>
           <YearPicker year={year} years={years} currentYear={currentYear} link={(y) => link({ year: y })} />
         </div>
         <TypeSelect path="/equity" current={type} allLabel={`All ${info.noun}`}
           options={options.map((o) => ({ group: o.group, n: o.n }))}
           baseParams={keep("type")} />
-        {!uses311 && <span className="text-xs text-zinc-500">Category, year and request type only change 311 maps; neither map shows one now.</span>}
       </div>
+      <p className="-mt-4 text-xs text-zinc-500">
+        {uses311 ? YEAR_311_NOTE : "Category, year and request type only change 311 maps; neither map shows one now."}
+      </p>
 
       {partial && uses311 && (
         <p className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
@@ -134,6 +139,8 @@ async function Equity({ searchParams }: { searchParams: SP }) {
 
       <LinkedMaps left={side("x", x, mapX)} right={side("y", y, mapY)} names={names} linkSuffix={detailSuffix} />
 
+      <ScatterCard x={x} y={y} titleX={mapX.title} titleY={mapY.title} data={scatterData(x, mapX, y, mapY, names)} />
+
       <Card title="How to read these maps">
         <ul className="list-disc space-y-1.5 pl-5 text-sm text-zinc-700 dark:text-zinc-300">
           <li><b>Similar patterns are not proof of a cause.</b> Housing age, street layout, crew routes and how
@@ -150,7 +157,8 @@ async function Equity({ searchParams }: { searchParams: SP }) {
             It needs a single request type, because over all types it would mostly show which neighborhoods report more
             of the slow kinds. Neighborhoods with under {MIN_SPEED_TIMED_TYPE} closed requests of the type are grey.</li>
           <li><b>Race:</b> the largest of four groups (Black, white, Asian, other / multiracial); full colour = a majority,
-            light = largest but under 50%. Hispanic/Latino residents can be of any race, so they have their own map.</li>
+            light = largest but under 50%. % Black, % white and % Asian show one group&apos;s share. Hispanic/Latino residents can
+            be of any race, so they have their own map.</li>
           <li><b>Race, age, renters and vacant housing</b> come from the city&apos;s neighborhood file and appear to
             be 2020 Census counts. Neighborhoods under {fmtInt(MIN_POPULATION)} residents are grey on both maps.</li>
           <li><b>The &ldquo;Census survey&rdquo; measures</b> (income, poverty and others) are estimates based on the Census Bureau&apos;s American
@@ -167,5 +175,55 @@ async function Equity({ searchParams }: { searchParams: SP }) {
         </ul>
       </Card>
     </>
+  );
+}
+
+const sig3 = (x: number) => Math.abs(x).toLocaleString("en-US", { maximumSignificantDigits: 3 });
+const WEAK_R2 = 0.05; // below this, don't describe a direction
+
+/** The two maps' measures against each other, one dot per neighborhood. */
+function ScatterCard({ x, y, titleX, titleY, data }: {
+  x: EquityMeasure; y: EquityMeasure; titleX: string; titleY: string; data: ReturnType<typeof scatterData>;
+}) {
+  const title = `Scatter plot: ${y.label} by ${x.label}`;
+  const message = !data
+    ? "“Largest racial group” is a category, not a number, so it can't be plotted. Choose another measure for that map, such as % Black or % white."
+    : x.id === y.id ? "Both maps show the same measure. Choose two different ones to plot them against each other."
+    : data.points.length === 0 ? "No neighborhood has a value on both maps." : null;
+  if (!data || message) return <Card title={title}><p className="text-sm text-zinc-500">{message}</p></Card>;
+
+  const { points, fit, ax, ay } = data;
+  return (
+    <Card title={title}
+      note="Each dot is a neighborhood with a value on both maps. Map 1 runs left to right, Map 2 bottom to top. Hover over a dot for its name and values.">
+      {fit ? (
+        <div className="mb-4 space-y-1 text-sm">
+          <p className="flex flex-wrap items-baseline gap-x-6 gap-y-1 tabular-nums">
+            <span className="text-2xl font-semibold">R² = {fit.r2.toFixed(2)}</span>
+            <span>y = {fit.slope < 0 ? "−" : ""}{sig3(fit.slope)}x {fit.intercept < 0 ? "−" : "+"} {sig3(fit.intercept)}</span>
+            <span>{fmtInt(points.length)} neighborhoods</span>
+          </p>
+          <p className="text-zinc-700 dark:text-zinc-300">
+            {fit.r2 < WEAK_R2 ? "There is little or no straight-line relationship between these two measures."
+              : `Neighborhoods with higher values on Map 1 tend to have ${fit.slope > 0 ? "higher" : "lower"} values on Map 2. `
+                + `The line accounts for about ${Math.round(fit.r2 * 100)}% of the differences between neighborhoods on Map 2.`}
+          </p>
+          <p className="text-xs text-zinc-500">x = {x.label}{ax.unit && ` (${ax.unit})`} · y = {y.label}{ay.unit && ` (${ay.unit})`}</p>
+        </div>
+      ) : <p className="mb-4 text-sm text-zinc-500">No regression line: there are too few neighborhoods, or they all have the same value.</p>}
+      <EquityScatter points={points} fit={fit}
+        x={{ label: x.label, title: titleX, axis: ax }} y={{ label: y.label, title: titleY, axis: ay }} />
+      <ul className="mt-4 list-disc space-y-1.5 pl-5 text-sm text-zinc-700 dark:text-zinc-300">
+        <li><b>R²</b> runs from 0 (the line explains nothing) to 1 (every dot is on the line). It only measures straight-line
+          patterns, and it does not show that one thing causes the other.</li>
+        <li><b>Every neighborhood counts equally,</b> whatever its population. A few far-off dots can pull the line and change R².</li>
+        <li><b>Some measures overlap by design,</b> such as % Black and % white, or the vulnerability index and poverty. A high R²
+          between those is expected.</li>
+        {[x, y].some((m) => m.source === "acs") && (
+          <li><b>Census survey figures are estimates.</b> Uncertain ones (hollow dots) are included in the line. Dollar amounts
+            shown as &ldquo;or more&rdquo; are counted at that limit.</li>
+        )}
+      </ul>
+    </Card>
   );
 }

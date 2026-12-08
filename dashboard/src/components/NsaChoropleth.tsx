@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { Popup, type FilterSpecification, type GeoJSONSource, type Map as MlMap } from "maplibre-gl";
 import { createMap, loadNsaGeojson } from "@/components/maplibre";
 
-export type Shade = { color: string; label: string; uncertain?: boolean }; // uncertain = striped
+// uncertain = striped; value = the number behind the colour (Equity scatter plot)
+export type Shade = { color: string; label: string; uncertain?: boolean; value?: number };
 type Props = {
   shades: Record<number, Shade>; // nsa_id → fill colour + hover text
   legend: { color: string; label: string }[];

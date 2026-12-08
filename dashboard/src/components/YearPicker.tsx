@@ -23,6 +23,10 @@ export default function YearPicker({ year, years, currentYear, link }: Props) {
   );
 }
 
+/** Equity and Compare mix 311 with other data, so they say what the year applies to. */
+export const YEAR_311_LABEL = "311 request year";
+export const YEAR_311_NOTE = "Population, census and vulnerability data don't change with this year.";
+
 /** Caution for per-resident rates of older years; empty from 2020 on. */
 export const olderRateNote = (year: number) =>
   year < POPULATION_YEAR
