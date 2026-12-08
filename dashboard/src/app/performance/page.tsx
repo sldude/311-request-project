@@ -159,14 +159,9 @@ async function Performance({ searchParams }: { searchParams: SP }) {
         (closed instantly because another request covers the problem).
       </p>
 
-      <Card title={`How fast ${info.noun} closed, by year created${dept ? ` · ${dept}` : ""}`}
-        note="Share of closed requests in each time range. Darker = slower. * = current year, still in progress.">
-        <YearBucketsChart rows={yearRows} currentYear={currentYear} />
-      </Card>
-
       <Card title={`Created vs. closed each month${dept ? ` · ${dept}` : ""}`}
-        note="Closed = by the month the request was closed, whenever it was opened. Bottom panel: red = more created than closed (backlog grew), green = backlog shrank. Complete months only; drag the slider to see back to 2010.">
-        <FlowChart rows={flow} noun={info.noun} />
+        note="Closed = by the month the request was closed, whenever it was opened. Bottom panel: red = more created than closed (backlog grew), green = backlog shrank. Complete months only. Opens on the selected year; drag the slider's ends to see other years, back to 2010.">
+        <FlowChart rows={flow} noun={info.noun} year={year} />
       </Card>
 
       <Card title={`Open ${info.noun} by department and age${dept ? ` · ${dept}` : ""}`}
@@ -267,6 +262,13 @@ async function Performance({ searchParams }: { searchParams: SP }) {
             </SortTable>
           </div>
         )}
+      </Card>
+
+      {/* Last on the page because it ignores the year filter. */}
+      <h2 className="border-t border-zinc-200 pt-6 text-lg font-semibold dark:border-zinc-800">All years</h2>
+      <Card title={`How fast ${info.noun} closed, by year created${dept ? ` · ${dept}` : ""}`}
+        note="Always shows every year, whichever year is selected above. Share of closed requests in each time range. Darker = slower. * = current year, still in progress.">
+        <YearBucketsChart rows={yearRows} currentYear={currentYear} />
       </Card>
     </>
   );
