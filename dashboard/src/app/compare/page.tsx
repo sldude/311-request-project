@@ -131,13 +131,17 @@ async function Compare({ searchParams }: { searchParams: SP }) {
           <span className="text-zinc-500">{YEAR_311_LABEL}</span>
           <YearPicker year={year} years={years} currentYear={currentYear} link={(y) => here({ year: y })} />
         </span>
-        <span className="flex items-center gap-2">
-          <span className="text-zinc-500">Show</span>
-          <Pills label="Scale" current={scale} options={SCALES} link={(s) => here({ scale: s === "count" ? "count" : undefined })} />
-        </span>
       </div>
       <p className="-mt-4 text-xs text-zinc-500">{YEAR_311_NOTE} {olderRateNote(year)}</p>
     </>
+  );
+
+  // Per-resident vs. count switch: shown in (and only affects) the trend and request-types cards.
+  const scaleToggle = (
+    <div className="mb-3 flex items-center gap-2 text-sm">
+      <span className="text-zinc-500">Show</span>
+      <Pills label="Scale" current={scale} options={SCALES} link={(s) => here({ scale: s === "count" ? "count" : undefined })} />
+    </div>
   );
 
   if (picked.length === 0) {
@@ -146,7 +150,7 @@ async function Compare({ searchParams }: { searchParams: SP }) {
         {header}
         {mapCard("h-[34rem]")}
         <TrendCard picked={[]} population={population} monthly={[]} city={city} scale={scale} noun={info.noun}
-          countsHref={here({ scale: "count" })} />
+          countsHref={here({ scale: "count" })} toggle={scaleToggle} />
       </>
     );
   }
@@ -171,9 +175,10 @@ async function Compare({ searchParams }: { searchParams: SP }) {
       </div>
 
       <TrendCard picked={picked} population={population} monthly={monthly} city={city} scale={scale} noun={info.noun}
-        countsHref={here({ scale: "count" })} />
+        countsHref={here({ scale: "count" })} toggle={scaleToggle} />
 
-      <TypesCard picked={picked} stats={typeStats} summary={summary} year={year} scale={scale} label={info.label} />
+      <TypesCard picked={picked} stats={typeStats} summary={summary} year={year} scale={scale} label={info.label}
+        toggle={scaleToggle} />
 
       <DemographicsCard picked={picked} demographics={demographics} />
 
@@ -362,9 +367,10 @@ function ValueCell({ c, muted }: { c: Cell; muted?: boolean }) {
 
 // --- Monthly trend --------------------------------------------------------------
 
-function TrendCard({ picked, population, monthly, city, scale, noun, countsHref }: {
+function TrendCard({ picked, population, monthly, city, scale, noun, countsHref, toggle }: {
   picked: Picked[]; population: Map<number, number>; monthly: { month: string; nsaId: number; n: number }[];
   city: { months: { month: string; n: number }[]; population: number }; scale: Scale; noun: string; countsHref: string;
+  toggle: React.ReactNode;
 }) {
   const months = city.months.map((m) => m.month);
   const idx = new Map(months.map((m, i) => [m, i]));
@@ -392,6 +398,7 @@ function TrendCard({ picked, population, monthly, city, scale, noun, countsHref 
   ].filter(Boolean).join(" ");
   return (
     <Card title={`Monthly ${noun}${scale === "rate" ? " per 1,000 residents" : ""}`} note={notes}>
+      {toggle}
       {/* Neighborhoods too small for a per-resident rate are left out of this view: say so loudly. */}
       {small.length > 0 && (
         <p className="mb-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
@@ -409,8 +416,9 @@ function TrendCard({ picked, population, monthly, city, scale, noun, countsHref 
 
 // --- Request types --------------------------------------------------------------
 
-function TypesCard({ picked, stats, summary, year, scale, label }: {
+function TypesCard({ picked, stats, summary, year, scale, label, toggle }: {
   picked: Picked[]; stats: TypeStat[][]; summary: YearRow[]; year: number; scale: Scale; label: string;
+  toggle: React.ReactNode;
 }) {
   const pop = new Map(summary.map((r) => [r.nsaId, r.population ?? 0]));
   const cityPopulation = summary.reduce((s, r) => s + (r.population ?? 0), 0); // all neighborhoods (cityN covers all)
@@ -460,6 +468,7 @@ function TypesCard({ picked, stats, summary, year, scale, label }: {
         `Close times: red = ${SPEED_FACTOR}× slower than the city's median for that type, green = ${SPEED_FACTOR}× faster; ` +
         `shown with ${MIN_TIMED_TYPE}+ closed requests. Hover a value for details.` +
         (anySmall ? ` † = count (under ${MIN_POPULATION} residents, no per-resident rate).` : "")}>
+      {toggle}
       <div className="max-h-[32rem] overflow-auto">
         <SortTable>
           <thead className="sticky top-0 z-10 bg-white dark:bg-zinc-950">
