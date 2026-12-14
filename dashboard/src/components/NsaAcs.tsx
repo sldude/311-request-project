@@ -1,5 +1,5 @@
 // "Income, housing and access" section of a neighborhood page: the same ACS measures as the
-// Equity map, with margins of error, next to the Baltimore-wide figure. Server component.
+// Relationships map, with margins of error, next to the Baltimore-wide figure. Server component.
 import { Card } from "@/components/ui";
 import { ACS_MEASURES, fmtAcs, fmtAcsMargin, type NsaAcs as Data } from "@/lib/acs-data";
 

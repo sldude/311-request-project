@@ -1,5 +1,6 @@
 "use client";
 // Dropdown with option groups; choosing one navigates to `path` with ?<param>=<id>.
+// Options whose group is "" are listed without a group heading.
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 
@@ -28,11 +29,10 @@ export default function GroupedSelect({ options, current, param, path, baseParam
       <span className="text-zinc-500">{label}</span>
       <select value={current} onChange={(e) => go(e.target.value)}
         className="max-w-xs rounded border border-zinc-300 bg-white px-2 py-1 dark:border-zinc-700 dark:bg-zinc-900">
-        {groups.map((g) => (
-          <optgroup key={g} label={g}>
-            {options.filter((o) => o.group === g).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-          </optgroup>
-        ))}
+        {groups.map((g) => {
+          const items = options.filter((o) => o.group === g).map((o) => <option key={o.id} value={o.id}>{o.label}</option>);
+          return g ? <optgroup key={g} label={g}>{items}</optgroup> : items;
+        })}
       </select>
       {pending && <span className="text-xs text-zinc-400">loading…</span>}
     </label>

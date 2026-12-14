@@ -1,18 +1,21 @@
-// Equity page ("/equity"): two linked maps. Each can show any measure: 311 outcomes, city
+// Relationships page ("/relationships", formerly "/equity", which redirects here): two linked maps. Each can show any measure: 311 outcomes, city
 // demographics, ACS estimates or the Social Vulnerability Index. Hovering a neighborhood outlines it on both maps.
 // Below them, a scatter plot of the same two measures with a regression line and R² (all neighborhoods count equally).
-// URL: ?category= ?year= (default last full year) ?type=<type group> ?x=<map 1> ?y=<map 2>
-// (measure ids from lib/equity-measures.ts). Category, year and type only affect 311 measures.
+// URL: ?year= (default last full year, shared) ?x=<map 1> ?xcat= ?xtype=<type group> ?y=<map 2> ?ycat= ?ytype=
+// (measure ids from lib/equity-measures.ts). Each map's category and type only affect it when it shows a 311 measure,
+// so two request types can be mapped against each other (the default: DEFAULT_TYPE in lib/equity-measures.ts;
+// ?xtype=all = all types). Old links' ?category= and ?type= apply to both maps, and without ?type= mean all types.
+import Link from "next/link";
 import { Suspense } from "react";
 import EquityScatter from "@/components/EquityScatter";
 import GroupedSelect from "@/components/GroupedSelect";
 import LinkedMaps, { type MapSide } from "@/components/LinkedMaps";
 import TypeSelect from "@/components/TypeSelect";
-import { Card, CategoryFilter, href } from "@/components/ui";
+import { Card, href } from "@/components/ui";
 import YearPicker, { YEAR_311_LABEL, YEAR_311_NOTE, olderRateNote } from "@/components/YearPicker";
-import { categoryInfo, parseCategory } from "@/lib/categories";
+import { CATEGORIES, DEFAULT_CATEGORY, categoryInfo, parseCategory, type CategoryId } from "@/lib/categories";
 import {
-  DEFAULT_X, DEFAULT_Y, equityMeasures, measureMap, parseMeasure, scatterData, type EquityMeasure,
+  ALL_TYPES, DEFAULT_TYPE, DEFAULT_X, DEFAULT_Y, equityMeasures, measureMap, parseMeasure, scatterData,
 } from "@/lib/equity-measures";
 import { fmtDate, fmtInt } from "@/lib/format";
 import {
@@ -22,31 +25,47 @@ import { getYears, pickYear } from "@/lib/type-ranking-data";
 
 type SP = Promise<Record<string, string | string[] | undefined>>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+const PATH = "/relationships";
+type Side = "x" | "y";
+const LEGACY_DEFAULT = { x: "race", y: "speed" } as const; // Equity page defaults before 2026-12
 
-export default function EquityPage({ searchParams }: { searchParams: SP }) {
+export default function RelationshipsPage({ searchParams }: { searchParams: SP }) {
   return (
     <main className="mx-auto w-full max-w-7xl space-y-6 px-6 py-6">
       <Suspense fallback={<p className="text-zinc-500">Loading…</p>}>
-        <Equity searchParams={searchParams} />
+        <Relationships searchParams={searchParams} />
       </Suspense>
     </main>
   );
 }
 
-async function Equity({ searchParams }: { searchParams: SP }) {
+async function Relationships({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
-  const cat = parseCategory(sp.category);
-  const info = categoryInfo(cat);
   const [asOf, years] = await Promise.all([getAsOf(), getYears()]);
   const currentYear = Number(asOf.slice(0, 4));
   const year = pickYear(sp.year, years, currentYear);
   const partial = year === currentYear;
-  const options = await getTypeGroupsInYear(cat, year);
-  // Only accept a type that exists in this category and year (e.g. after switching category).
-  const type = options.some((o) => o.group === first(sp.type)) ? first(sp.type)! : null;
+  const period = `${year}${partial ? " so far" : ""}`;
 
-  const measures = equityMeasures(type !== null);
-  const x = parseMeasure(sp.x, DEFAULT_X, measures), y = parseMeasure(sp.y, DEFAULT_Y, measures);
+  // Each map has its own category and type; old links (?category ?type) set both.
+  const legacy = sp.category !== undefined || sp.type !== undefined;
+  const setupFor = async (p: Side) => {
+    const cat = parseCategory(sp[`${p}cat`] ?? sp.category);
+    const options = await getTypeGroupsInYear(cat, year);
+    // No type in the URL = this map's default type, except on old links (they meant all types).
+    const raw = first(sp[`${p}type`] ?? sp.type);
+    const asked = raw === ALL_TYPES ? null : raw ?? (legacy ? null : DEFAULT_TYPE[p]);
+    // Only accept a type that exists in this category and year (e.g. after switching category).
+    const type = options.some((o) => o.group === asked) ? asked! : null;
+    const measures = equityMeasures(type !== null);
+    // Old links without ?x= / ?y= meant the old defaults: largest racial group vs. close time.
+    const fallback = legacy ? LEGACY_DEFAULT[p] : p === "x" ? DEFAULT_X : DEFAULT_Y;
+    const m = parseMeasure(sp[p], fallback, measures);
+    const what = type ?? `All ${categoryInfo(cat).noun}`;
+    return { p, cat, options, type, measures, m, what, label: m.source === "311" ? `${m.label} (${what})` : m.label };
+  };
+  const [sx, sy] = await Promise.all([setupFor("x"), setupFor("y")]);
+  const x = sx.m, y = sy.m;
   const uses311 = x.source === "311" || y.source === "311";
   // SVI is calculated from census survey data, so it resembles those maps by design.
   const sviOverlap = [x, y].some((m) => m.source === "svi") && [x, y].some((m) => m.source === "acs" || m.source === "city");
@@ -57,60 +76,74 @@ async function Equity({ searchParams }: { searchParams: SP }) {
     year < 2020 && [x, y].some((m) => m.source !== "311")
       && `The 311 map shows ${year}, but the other map describes about 2020 or later. Neighborhoods may have changed in between.`,
   ].filter(Boolean).join(" ");
-  const rows = await getNsaYearSummary(cat, year, type);
-  const requests = { cat, year, type, rows, what: type ?? `All ${info.noun}`, period: `${year}${partial ? " so far" : ""}` };
-  const [mapX, mapY] = await Promise.all([measureMap(x, requests), measureMap(y, requests)]);
+
+  const [rowsX, rowsY] = await Promise.all([sx, sy].map((s) => getNsaYearSummary(s.cat, year, s.type)));
+  const [mapX, mapY] = await Promise.all([
+    measureMap(x, { cat: sx.cat, year, type: sx.type, rows: rowsX, what: sx.what, period }),
+    measureMap(y, { cat: sy.cat, year, type: sy.type, rows: rowsY, what: sy.what, period }),
+  ]);
 
   // Current choices as URL values; defaults are left out to keep links short.
+  const catParam = (c: CategoryId) => (c === DEFAULT_CATEGORY ? undefined : c);
+  const typeParam = (p: Side, t: string | null) => (t === DEFAULT_TYPE[p] ? undefined : t ?? ALL_TYPES);
   const params = {
-    category: cat, year: sp.year ? year : undefined, type: type ?? undefined,
-    x: x.id === DEFAULT_X ? undefined : x.id, y: y.id === DEFAULT_Y ? undefined : y.id,
+    year: sp.year ? year : undefined,
+    x: x.id === DEFAULT_X ? undefined : x.id, xcat: catParam(sx.cat), xtype: typeParam("x", sx.type),
+    y: y.id === DEFAULT_Y ? undefined : y.id, ycat: catParam(sy.cat), ytype: typeParam("y", sy.type),
   };
-  const link = (over: Record<string, string | number | undefined>) => href("/equity", { ...params, ...over });
-  /** The same for the dropdowns, without the value the dropdown itself sets. */
-  const keep = (without: "x" | "y" | "type") =>
-    Object.fromEntries(new URLSearchParams(link({ [without]: undefined }).split("?")[1] ?? ""));
+  const link = (over: Record<string, string | number | undefined>) => href(PATH, { ...params, ...over });
+  /** The same for the dropdowns, without the values the dropdown itself sets (or resets). */
+  const keep = (...without: (keyof typeof params)[]) =>
+    Object.fromEntries(new URLSearchParams(link(Object.fromEntries(without.map((k) => [k, undefined]))).split("?")[1] ?? ""));
 
-  const side = (param: "x" | "y", m: EquityMeasure, map: typeof mapX): MapSide => ({
+  const side = (s: typeof sx, map: typeof mapX): MapSide => ({
     title: map.title,
     controls: (
-      <div className="space-y-1">
-        <GroupedSelect label={param === "x" ? "Map 1" : "Map 2"} param={param} path="/equity" current={m.id}
-          options={measures.map(({ id, label, group }) => ({ id, label, group }))} baseParams={keep(param)} />
+      <div className="space-y-2">
+        <GroupedSelect label={s.p === "x" ? "Map 1" : "Map 2"} param={s.p} path={PATH} current={s.m.id}
+          options={s.measures.map(({ id, label, group }) => ({ id, label, group }))} baseParams={keep(s.p)} />
+        {s.m.source === "311" && (
+          <div className="flex flex-wrap gap-x-4 gap-y-2">
+            <GroupedSelect label="Category" param={`${s.p}cat`} path={PATH} current={s.cat}
+              options={CATEGORIES.map((c) => ({ id: c.id, label: c.label, group: "" }))}
+              baseParams={keep(`${s.p}cat`, `${s.p}type`)} />
+            <TypeSelect path={PATH} param={`${s.p}type`} current={s.type} allLabel={`All ${categoryInfo(s.cat).noun}`} allValue={ALL_TYPES}
+              options={s.options.map((o) => ({ group: o.group, n: o.n }))} baseParams={keep(`${s.p}type`)} />
+          </div>
+        )}
         <p className="text-xs text-zinc-500">
-          {map.note}{m.source === "311" && !type && " Pick a request type above to also map median close time."}
+          {map.note}{s.m.source === "311" && !s.type && " Pick a request type to also map median close time."}
         </p>
       </div>
     ),
-    shades: map.shades, legend: map.legend, legendTitle: m.label,
+    shades: map.shades, legend: map.legend, legendTitle: s.label,
   });
-  const names = Object.fromEntries(rows.map((r) => [r.nsaId, r.name]));
-  const detailSuffix = cat === "complaint" ? "" : `?category=${cat}`;
+  const names = Object.fromEntries(rowsX.map((r) => [r.nsaId, r.name]));
+  // Neighborhood pages open on the category of a 311 map (Map 2 first, as it shows 311 by default).
+  const detailCat = y.source === "311" ? sy.cat : x.source === "311" ? sx.cat : DEFAULT_CATEGORY;
+  const detailSuffix = detailCat === DEFAULT_CATEGORY ? "" : `?category=${detailCat}`;
+  const sameMeasure = x.id === y.id && (x.source !== "311" || (sx.cat === sy.cat && sx.type === sy.type));
 
   return (
     <>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Equity</h1>
-          <p className="text-sm text-zinc-500">
-            Compare any two maps: 311 requests, who lives in each neighborhood, census survey figures and social vulnerability · 311 data as of {fmtDate(asOf)}
-          </p>
-        </div>
-        <CategoryFilter current={cat} link={(c) => link({ category: c, type: undefined })} />
+      <div>
+        <h1 className="text-2xl font-semibold">Relationships</h1>
+        <p className="text-sm text-zinc-500">
+          How two things line up across neighborhoods: 311 requests of any type, who lives there, census survey figures and social vulnerability. Map them side by side and plot one against the other · 311 data as of {fmtDate(asOf)}
+        </p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+      <div className="space-y-1">
         <div className="flex items-center gap-2 text-sm">
           <span className="text-zinc-500">{YEAR_311_LABEL}</span>
           <YearPicker year={year} years={years} currentYear={currentYear} link={(y) => link({ year: y })} />
         </div>
-        <TypeSelect path="/equity" current={type} allLabel={`All ${info.noun}`}
-          options={options.map((o) => ({ group: o.group, n: o.n }))}
-          baseParams={keep("type")} />
+        <p className="text-xs text-zinc-500">
+          {uses311
+            ? <>Applies to both maps. {YEAR_311_NOTE} Each 311 map picks its own category and request type (<Link href="/about#types" className="text-blue-700 hover:underline dark:text-blue-400">what&apos;s in each category?</Link>).</>
+            : "The year only changes 311 maps; neither map shows one now."}
+        </p>
       </div>
-      <p className="-mt-4 text-xs text-zinc-500">
-        {uses311 ? YEAR_311_NOTE : "Category, year and request type only change 311 maps; neither map shows one now."}
-      </p>
 
       {partial && uses311 && (
         <p className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
@@ -137,9 +170,10 @@ async function Equity({ searchParams }: { searchParams: SP }) {
         </p>
       )}
 
-      <LinkedMaps left={side("x", x, mapX)} right={side("y", y, mapY)} names={names} linkSuffix={detailSuffix} />
+      <LinkedMaps left={side(sx, mapX)} right={side(sy, mapY)} names={names} linkSuffix={detailSuffix} />
 
-      <ScatterCard x={x} y={y} titleX={mapX.title} titleY={mapY.title} data={scatterData(x, mapX, y, mapY, names)} />
+      <ScatterCard labelX={sx.label} labelY={sy.label} titleX={mapX.title} titleY={mapY.title} same={sameMeasure}
+        acs={[x, y].some((m) => m.source === "acs")} data={scatterData(x, mapX, y, mapY, names)} />
 
       <Card title="How to read these maps">
         <ul className="list-disc space-y-1.5 pl-5 text-sm text-zinc-700 dark:text-zinc-300">
@@ -182,13 +216,14 @@ const sig3 = (x: number) => Math.abs(x).toLocaleString("en-US", { maximumSignifi
 const WEAK_R2 = 0.05; // below this, don't describe a direction
 
 /** The two maps' measures against each other, one dot per neighborhood. */
-function ScatterCard({ x, y, titleX, titleY, data }: {
-  x: EquityMeasure; y: EquityMeasure; titleX: string; titleY: string; data: ReturnType<typeof scatterData>;
+function ScatterCard({ labelX, labelY, titleX, titleY, same, acs, data }: {
+  labelX: string; labelY: string; titleX: string; titleY: string; same: boolean; acs: boolean;
+  data: ReturnType<typeof scatterData>;
 }) {
-  const title = `Scatter plot: ${y.label} by ${x.label}`;
+  const title = `Scatter plot: ${labelY} by ${labelX}`;
   const message = !data
     ? "“Largest racial group” is a category, not a number, so it can't be plotted. Choose another measure for that map, such as % Black or % white."
-    : x.id === y.id ? "Both maps show the same measure. Choose two different ones to plot them against each other."
+    : same ? "Both maps show the same measure. Choose two different ones to plot them against each other."
     : data.points.length === 0 ? "No neighborhood has a value on both maps." : null;
   if (!data || message) return <Card title={title}><p className="text-sm text-zinc-500">{message}</p></Card>;
 
@@ -208,18 +243,20 @@ function ScatterCard({ x, y, titleX, titleY, data }: {
               : `Neighborhoods with higher values on Map 1 tend to have ${fit.slope > 0 ? "higher" : "lower"} values on Map 2. `
                 + `The line accounts for about ${Math.round(fit.r2 * 100)}% of the differences between neighborhoods on Map 2.`}
           </p>
-          <p className="text-xs text-zinc-500">x = {x.label}{ax.unit && ` (${ax.unit})`} · y = {y.label}{ay.unit && ` (${ay.unit})`}</p>
+          <p className="text-xs text-zinc-500">x = {labelX}{ax.unit && ` (${ax.unit})`} · y = {labelY}{ay.unit && ` (${ay.unit})`}</p>
         </div>
       ) : <p className="mb-4 text-sm text-zinc-500">No regression line: there are too few neighborhoods, or they all have the same value.</p>}
       <EquityScatter points={points} fit={fit}
-        x={{ label: x.label, title: titleX, axis: ax }} y={{ label: y.label, title: titleY, axis: ay }} />
+        x={{ label: labelX, title: titleX, axis: ax }} y={{ label: labelY, title: titleY, axis: ay }} />
       <ul className="mt-4 list-disc space-y-1.5 pl-5 text-sm text-zinc-700 dark:text-zinc-300">
         <li><b>R²</b> runs from 0 (the line explains nothing) to 1 (every dot is on the line). It only measures straight-line
           patterns, and it does not show that one thing causes the other.</li>
         <li><b>Every neighborhood counts equally,</b> whatever its population. A few far-off dots can pull the line and change R².</li>
         <li><b>Some measures overlap by design,</b> such as % Black and % white, or the vulnerability index and poverty. A high R²
           between those is expected.</li>
-        {[x, y].some((m) => m.source === "acs") && (
+        <li><b>Two request types:</b> neighborhoods where people call 311 a lot tend to be high on both, so requests per resident
+          for any two types often line up. Comparing a type with &ldquo;All&rdquo; of its category overlaps by design.</li>
+        {acs && (
           <li><b>Census survey figures are estimates.</b> Uncertain ones (hollow dots) are included in the line. Dollar amounts
             shown as &ldquo;or more&rdquo; are counted at that limit.</li>
         )}

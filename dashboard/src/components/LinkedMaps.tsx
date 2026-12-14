@@ -1,5 +1,5 @@
 "use client";
-// Two neighborhood maps side by side (Equity page). Hovering a neighborhood on
+// Two neighborhood maps side by side (Relationships page). Hovering a neighborhood on
 // either map outlines it on both and shows both values in the strip below.
 import { useCallback, useState } from "react";
 import NsaChoropleth, { type Shade } from "@/components/NsaChoropleth";

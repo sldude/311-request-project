@@ -13,16 +13,17 @@ type Props = {
   path: string;
   param?: string; // URL key to set (default "type"; the Performance page uses "dept")
   label?: string; // text before the dropdown (default "Request type")
+  allValue?: string; // URL value for the "all" option (default: leave the param out)
 };
 
 export default function TypeSelect({ options, current, allLabel, baseParams, path,
-  param = "type", label = "Request type" }: Props) {
+  param = "type", label = "Request type", allValue }: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 
   const go = (type: string) => {
     const qs = new URLSearchParams(baseParams);
-    if (type) qs.set(param, type);
+    if (type || allValue) qs.set(param, type || allValue!);
     const s = qs.toString();
     startTransition(() => router.push(s ? `${path}?${s}` : path, { scroll: false }));
   };

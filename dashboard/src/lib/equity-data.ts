@@ -1,4 +1,4 @@
-// Data for the Equity maps (equity-measures.ts lists every measure). Demographics = who lives in each neighborhood (demographics
+// Data for the Relationships maps (file keeps its old page name) (equity-measures.ts lists every measure). Demographics = who lives in each neighborhood (demographics
 // from the neighborhoods table, which appear to be 2020 Census counts; income, poverty etc.
 // are in acs-data.ts). Outcomes = 311 results from getNsaYearSummary.
 // Neighborhoods under MIN_POPULATION residents are not shaded on either map.

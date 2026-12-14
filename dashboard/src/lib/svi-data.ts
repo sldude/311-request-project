@@ -16,7 +16,7 @@ export const SVI_SCORES = [
 ] as const;
 export type SviId = (typeof SVI_SCORES)[number]["id"];
 
-/** The scores as map choices (Equity and Compare dropdowns). */
+/** The scores as map choices (Relationships and Compare dropdowns). */
 export const SVI_MEASURES = SVI_SCORES.map((s) => ({ id: s.id, note: s.note, label: s.id === "svi" ? "Overall vulnerability (SVI)" : `SVI: ${s.label}` }));
 
 export const fmtSvi = (x: number | null) => (x === null ? "—" : x.toFixed(2));

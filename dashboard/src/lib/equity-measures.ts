@@ -1,4 +1,4 @@
-// Equity page: the list of measures either map can show, and how each becomes a coloured map.
+// Relationships page (file keeps its old name): the list of measures either map can show, and how each becomes a coloured map.
 // The Compare map uses communityMap() for its ACS and SVI measures.
 // To add a data source, add its measures to equityMeasures() and a case to communityMap().
 import "server-only";
@@ -13,7 +13,7 @@ import { SVI_MEASURES, getSvi } from "@/lib/svi-data";
 
 const REQUESTS = "311 requests", CITY_FILE = "City neighborhood data", ACS = "Census survey (ACS)", SVI = "Vulnerability index (CDC)";
 
-/** Measures for the dropdowns. Median close time is only offered for a single request type. */
+/** Measures for one map's dropdown. Median close time is only offered when that map has a single request type. */
 export const equityMeasures = (hasType: boolean) => [
   ...equityOutcomes(hasType).map((m) => ({ id: m.id, label: m.label, group: REQUESTS, source: "311" as const })),
   ...DEMOGRAPHICS.map((m) => ({ id: m.id, label: m.label, group: CITY_FILE, source: "city" as const })),
@@ -22,7 +22,11 @@ export const equityMeasures = (hasType: boolean) => [
 ];
 export type EquityMeasure = ReturnType<typeof equityMeasures>[number];
 
-export const DEFAULT_X = "race", DEFAULT_Y = "speed";
+// Default view: two request types against each other (complaints, last full year).
+export const DEFAULT_X = "rate", DEFAULT_Y = "rate";
+export const DEFAULT_TYPE = { x: "HCD-Illegal Dumping", y: "SW-Dirty Alley" } as const;
+/** URL value for "all types" on a map, since leaving the type out means the default type. */
+export const ALL_TYPES = "all";
 
 /** The measure named in the URL, or the map's default. */
 export function parseMeasure(v: string | string[] | undefined, fallback: string, measures: EquityMeasure[]): EquityMeasure {
@@ -49,7 +53,7 @@ export async function measureMap(m: EquityMeasure, r: Requests): Promise<Measure
   const shades = m.id === "median"
     ? medianShades(r.type ? await getNsaMedians(r.cat, r.year, r.type) : [], r.rows)
     : outcomeShades(m.id, r.rows, r.type !== null);
-  return { ...shades, title: `${m.label}, ${r.period}`, note: `${r.what}. ${OUTCOME_NOTE[m.id]}` };
+  return { ...shades, title: `${m.label}: ${r.what}, ${r.period}`, note: OUTCOME_NOTE[m.id] };
 }
 
 /** The same for measures that don't come from 311 (so category, year and type don't matter). */

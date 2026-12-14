@@ -6,14 +6,14 @@ import { useRouter } from "next/navigation";
 import { Popup, type FilterSpecification, type GeoJSONSource, type Map as MlMap } from "maplibre-gl";
 import { createMap, loadNsaGeojson } from "@/components/maplibre";
 
-// uncertain = striped; value = the number behind the colour (Equity scatter plot)
+// uncertain = striped; value = the number behind the colour (Relationships scatter plot)
 export type Shade = { color: string; label: string; uncertain?: boolean; value?: number };
 type Props = {
   shades: Record<number, Shade>; // nsa_id → fill colour + hover text
   legend: { color: string; label: string }[];
   legendTitle: string;
   linkSuffix: string; // e.g. "?category=all", appended to /neighborhoods/<id>
-  // Optional linking between maps (Equity page): outline this neighborhood, and
+  // Optional linking between maps (Relationships page): outline this neighborhood, and
   // report which neighborhood the mouse is over (null when it leaves).
   highlight?: number | null;
   onHover?: (id: number | null) => void;

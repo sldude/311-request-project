@@ -1,4 +1,4 @@
-// Equity map and neighborhood pages: American Community Survey measures (income, poverty, internet…) per
+// Relationships map and neighborhood pages: American Community Survey measures (income, poverty, internet…) per
 // neighborhood, from neighborhood_acs. Built by pipeline/acs_neighborhoods.py, which
 // explains the method; each id below is a column there, with <id>_moe (90% margin of
 // error) and <id>_ok (false = margin too large to rely on).

@@ -109,7 +109,7 @@ async function About() {
           To show who lives in the places behind the requests, it adds two national sources. The Census Bureau&apos;s{" "}
           <b>American Community Survey (ACS)</b> covers income, poverty, education, internet access and more. The{" "}
           <b>Social Vulnerability Index (SVI)</b> from CDC/ATSDR scores how hard a disaster or disease outbreak could hit a
-          community. You can map them next to 311 requests on the <L href="/equity">Equity</L> page, compare up to four
+          community. You can map them next to 311 requests on the <L href="/relationships">Relationships</L> page, compare up to four
           neighborhoods on <L href="/compare">Compare</L>, or see them on any neighborhood&apos;s own page.
         </p>
         <p>
@@ -142,7 +142,7 @@ async function About() {
           <li>
             <b>Income, poverty, education, internet and similar figures:</b> the Census Bureau&apos;s{" "}
             <A href="https://www.census.gov/programs-surveys/acs">American Community Survey</A> (ACS), 2020–2024 five-year
-            estimates. They are shown on the <L href="/equity">Equity</L> and <L href="/compare">Compare</L> pages and on
+            estimates. They are shown on the <L href="/relationships">Relationships</L> and <L href="/compare">Compare</L> pages and on
             each neighborhood&apos;s page.
           </li>
           <li>
@@ -186,7 +186,7 @@ async function About() {
             ["Time ranges", "Close times are grouped as: under 4 hours, 4–24 hours, 1–2 days, 2–7 days, 1–2 weeks, 2–4 weeks, 1–3 months, and over 3 months. Medians shown for departments on the Performance page are estimated from these ranges; medians for individual request types are exact."],
             ["Requests per 1,000 residents", `Requests in a neighborhood divided by its population, times 1,000. Neighborhoods with fewer than ${fmtInt(MIN_POPULATION)} residents aren't rated this way, because a handful of requests would swing the rate wildly.`],
             ["Close time vs. city", "For each request type, a neighborhood's typical (median) close time is compared with the citywide typical time for the same type, and the comparisons are combined. So a neighborhood isn't rated slow just because it has more of the slow kinds of requests. The typical neighborhood comes out somewhat slower than the city, because instant bulk closures (see below) pull the citywide medians down."],
-            ["Median close time", "The middle close time: half of the closed requests took less time, half took longer. Unlike an average, it isn't pulled up by a few requests that stayed open for months. The Neighborhoods and Equity maps offer it once a single request type is selected, because over all types it would mostly show which neighborhoods have more of the slow kinds of requests."],
+            ["Median close time", "The middle close time: half of the closed requests took less time, half took longer. Unlike an average, it isn't pulled up by a few requests that stayed open for months. The Neighborhoods and Relationships maps offer it once a single request type is selected, because over all types it would mostly show which neighborhoods have more of the slow kinds of requests."],
             ["Share vs. city", "How common a request type is in a neighborhood compared with the city as a whole. 2× means it makes up twice as large a share of that neighborhood's requests as it does citywide."],
             ["Dates and times", "All dates, months, weekdays and hours use Baltimore local time. The current year is always incomplete, so pages that compare close times default to the last full year: requests that are slow to close are still open, which makes the current year look faster than it will end up."],
           ].map(([term, text]) => (

@@ -1,4 +1,4 @@
-// Neighborhood map colouring shared by the Equity and Compare pages: turns demographic
+// Neighborhood map colouring shared by the Relationships and Compare pages: turns demographic
 // shares or 311 outcomes into per-neighborhood colours + legend + hover text.
 import "server-only";
 import type { Shade } from "@/components/NsaChoropleth";

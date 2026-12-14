@@ -85,7 +85,7 @@ export async function getTypeGroupOptions(cat: CategoryId): Promise<GroupOption[
   );
 }
 
-/** Type groups in the category with requests created in `year`, most common first (Equity dropdown). */
+/** Type groups in the category with requests created in `year`, most common first (Relationships dropdowns). */
 export async function getTypeGroupsInYear(cat: CategoryId, year: number): Promise<{ group: string; n: number }[]> {
   "use cache: remote";
   cacheLife("hours");

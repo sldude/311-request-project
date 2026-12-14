@@ -88,7 +88,7 @@ async function Compare({ searchParams }: { searchParams: SP }) {
     isDemographic(measure) ? getDemographics()
       : measure === "change" && year === currentYear ? getNsaRanking(cat, null) : Promise.resolve(null),
   ]);
-  // ACS and SVI maps are the same as on the Equity page.
+  // ACS and SVI maps are the same as on the Relationships page.
   const census = equityMeasures(false).find((m) => m.id === measure);
   const mapMeasure = census?.source === "acs" || census?.source === "svi"
     ? await communityMap(census).then((m) => ({ ...m, legendTitle: census.label,
